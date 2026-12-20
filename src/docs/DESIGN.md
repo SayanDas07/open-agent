@@ -12,6 +12,7 @@ This document is the idea, the goal and the architecture. The details live next 
 | [HARNESS.md](HARNESS.md) | Memory, limits, permissions and checks around every agent turn |
 | [COMMANDS.md](COMMANDS.md) | Every terminal command, chat command and key |
 | [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised, what was done, and how it was checked |
+| [PROGRESSION_IDEA.md](PROGRESSION_IDEA.md) | How the idea grew into version 1.0.0 |
 
 ## Contents
 

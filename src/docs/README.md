@@ -14,6 +14,7 @@ flowchart LR
     wf --> hs["HARNESS<br/>what controls the agents"]
     hs --> ds["DESIGN<br/>how it is built"]
     ds --> v1["V1.0-DELIVERABLES<br/>what V1 contains"]
+    ds --> pi["PROGRESSION_IDEA<br/>how the idea grew"]
 ```
 
 | Document | Purpose | Read it when |
@@ -24,6 +25,7 @@ flowchart LR
 | [HARNESS.md](HARNESS.md) | What controls each agent prompt | You want to know or change what an agent gets and may do |
 | [DESIGN.md](DESIGN.md) | The idea, the goal and the architecture | You want to understand or change openagent itself |
 | [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised and what was done | You want to know what is in this release and how it was checked |
+| [PROGRESSION_IDEA.md](PROGRESSION_IDEA.md) | How the idea grew into version 1.0.0, in diagrams | You want to know why openagent is the way it is |
 
 ## Overview of each document
 
@@ -59,6 +61,11 @@ workspaces, the database and the security model.
 
 The V1 release: every promised item with what was done and how it was checked, what was
 added, the release check with a real agent, and what is not part of V1.
+
+### [PROGRESSION_IDEA.md](PROGRESSION_IDEA.md)
+
+The story of the idea, mostly in diagrams: the path from the first idea to V1.0.0, the three
+decisions that changed it, the idea today, and what comes next.
 
 ## Find it quickly
 
