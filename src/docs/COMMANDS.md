@@ -181,7 +181,7 @@ you started it in.
 | `/compact` | Summarise the history before the next prompt |
 | `/memory [openagent\|agent]` | Who keeps the conversation's memory |
 | `/autocompact [on\|off]` | Automatic rollover; only with `/memory agent` |
-| `/workflows` | List workflows and their required inputs |
+| `/workflows` | List workflows and their required inputs, and show how to create your own |
 | `/run NAME [TASK] [KEY=VALUE ...]` | Run a workflow in the background |
 | `/runs` | The last 10 runs |
 | `/resume RUN` | Resume a run in the background |

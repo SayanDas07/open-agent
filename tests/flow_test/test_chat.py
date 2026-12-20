@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from src.adapters.base import (
 from src.cli.context import AppContext, build_context
 from src.tui.app import ChatApp
 from src.tui.chat import ChatSession
+from src.tui.commands import CREATE_WORKFLOW
 from src.tui.modes import Mode
 from src.utils.errors import UserError
 from tests.fakes import FakeAdapter
@@ -249,3 +252,26 @@ async def test_no_agents_explains_how_to_add_one(tmp_path: Path) -> None:
             await settle(pilot, app, "openagent agents add")
     finally:
         ctx.close()
+
+
+async def test_the_steps_to_create_a_workflow_work(
+    context: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAGENT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("OPENAGENT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=os.pathsep)
+    created = tmp_path / "cfg" / "workflows" / "my-flow.yaml"
+    (copy, _), (edit, _), (check, _), (run, _) = CREATE_WORKFLOW
+    app = ChatApp(context, tmp_path, None)
+    async with app.run_test(size=(200, 50)) as pilot:
+        await settle(pilot, app, "agent alpha")
+        await type_line(pilot, app, "/workflows")
+        await settle(pilot, app, "create your own")
+        await settle(pilot, app, run)
+        shown = "".join(transcript(app).split())  # long paths wrap on screen
+        assert "".join(edit.format(folder=created.parent).split()) in shown
+        await type_line(pilot, app, copy)
+        await settle(pilot, app, "job 1 done", tries=500)
+        assert created.exists()
+        await type_line(pilot, app, check)
+        await settle(pilot, app, "my-flow: valid", tries=500)

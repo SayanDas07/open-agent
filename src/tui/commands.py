@@ -17,7 +17,7 @@ COMMANDS: dict[str, str] = {
     "compact": "Compact the conversation's history now",
     "memory": "Who keeps the memory: /memory openagent|agent",
     "autocompact": "With /memory agent: automatic rollover, /autocompact on|off",
-    "workflows": "List workflows",
+    "workflows": "List workflows, and show how to create your own",
     "run": "Run a workflow in the background: /run NAME [task] [key=value ...]",
     "runs": "Recent runs",
     "resume": "Resume a workflow run in the background: /resume RUN",
@@ -35,6 +35,14 @@ KEYS: dict[str, str] = {
     "Ctrl+C": "Clear the input; press twice on an empty input to quit",
     "Ctrl+D": "Quit",
 }
+
+CREATE_WORKFLOW: tuple[tuple[str, str], ...] = (
+    ("!openagent init my-flow --from fix-tests", "copy a workflow to start from"),
+    ("edit {folder}/my-flow.yaml", "inputs: values, nodes: steps, edges: what follows what"),
+    ("!openagent validate my-flow", "names any mistake"),
+    ("/run my-flow [task] [key=value ...]", "run it"),
+)
+"""How to create a workflow without leaving the chat, as (what to type, what it does)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -67,7 +67,8 @@ Every workflow begins at `start` and finishes at `end`. `{{ inputs.task }}` is r
 the value you give when you run it.
 
 Instead of an empty file, you can start from a copy of a shipped workflow:
-`openagent init my-flow --from fix-tests`.
+`openagent init my-flow --from fix-tests`. In the chat, `/workflows`
+shows how to do that.
 
 **3. Check it.** Nothing is run yet:
 

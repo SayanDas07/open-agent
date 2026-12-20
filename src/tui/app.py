@@ -35,7 +35,7 @@ from src.config.paths import SHIPPED_WORKFLOWS_DIR
 from src.engine.runner import HumanAnswer
 from src.engine.spec import find_workflow, list_workflows, load_workflow
 from src.tui.chat import ChatSession
-from src.tui.commands import COMMANDS, KEYS, Command, parse_command, split_pairs
+from src.tui.commands import COMMANDS, CREATE_WORKFLOW, KEYS, Command, parse_command, split_pairs
 from src.tui.jobs import Job, Jobs
 from src.tui.modes import Mode
 from src.ui.render import format_usage, status_label
@@ -620,6 +620,10 @@ class ChatApp(App[None]):
                 n for n, s in workflow.inputs.items() if s.required and s.default is None
             )
             self.say(f"  {name:<18} {workflow.description or ''}  inputs: {needs or 'none'}")
+        self.say(Text("create your own", style="bold"))
+        for number, (step, does) in enumerate(CREATE_WORKFLOW, start=1):
+            typed = step.format(folder=self.ctx.paths.workflows_dir)
+            self.say(Text.assemble(f"  {number}. ", (typed, "cyan"), f"  {does}"))
 
     async def _workflow_job(self, title: str, start: Any) -> None:
         human = _ScreenHuman(self)
