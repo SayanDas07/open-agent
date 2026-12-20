@@ -12,7 +12,6 @@ import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
-from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Annotated
 
@@ -59,6 +58,7 @@ from src.ui.runs import (
 )
 from src.utils.duration import parse_duration
 from src.utils.errors import UserError, unknown_agent
+from src.version import __version__
 
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -119,7 +119,7 @@ def _context(ctx: typer.Context) -> AppContext:
 
 def _version_callback(value: bool) -> None:
     if value:
-        typer.echo(f"openagent {package_version('openagent')}")
+        typer.echo(f"openagent {__version__}")
         raise typer.Exit
 
 

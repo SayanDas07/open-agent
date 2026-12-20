@@ -162,5 +162,8 @@ pytest tests/flow_test          # whole user flows: runs, exec, CLI, chat, addin
 pytest tests/regression_test    # fixed bugs and rules that must never break
 ```
 
+The version number is set in `src/version.py`; the package and `openagent --version` read
+it from there.
+
 Code lives directly in `src/` (import package `src`), docs in `src/docs/`, tests in
 `tests/`. Test doubles (fake adapter, fake ACP server) live only in `tests/`. Engineering rules for coding agents are in `AGNETS.md`.

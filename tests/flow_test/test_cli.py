@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from src.adapters.base import AgentEvent, ErrorEvent, SessionHandle
 from src.cli import app
 from src.cli.context import AppContext, build_context
+from src.version import __version__
 from tests.fakes import FakeAdapter
 
 runner = CliRunner()
@@ -33,6 +34,12 @@ def test_help_lists_commands() -> None:
     assert result.exit_code == 0
     for command in ("agents", "models", "exec"):
         assert command in result.output
+
+
+def test_version_is_the_one_in_the_code() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"openagent {__version__}"
 
 
 def test_agents_table(context: AppContext) -> None:

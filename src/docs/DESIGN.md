@@ -411,6 +411,7 @@ root/
 │   ├── tui/              the interactive chat: screen, modes, commands, jobs
 │   ├── ui/               tables, live output, watch, terminal questions
 │   ├── utils/            errors, durations, clock
+│   ├── version.py        the version number; the package and the CLI read it
 │   └── docs/             these documents; left out of the installed package
 ├── tests/                fake adapter, fake ACP server, shared helpers
 │   ├── unit_tests/       one part tested alone

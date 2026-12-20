@@ -28,7 +28,7 @@ flowchart LR
     oa --> t["Talk<br/>exec, chat"]
 ```
 
-Names in capitals are yours to fill in. `RUN` is a run id such as `20261220-155007-47990d`.
+`openagent --version` prints the version. Names in capitals are yours to fill in. `RUN` is a run id such as `20261220-155007-47990d`.
 
 ## Agents
 
