@@ -91,6 +91,8 @@ openagent; your agents use their own logins.
 
 ## Technologies and packages
 
+This is **openagent 1.0.0**. `openagent --version` prints the version you have installed.
+
 **Needed on your machine**
 
 | Technology | Version | Used for |
@@ -245,8 +247,8 @@ pytest tests/regression_test    # fixed bugs and rules that must never break
 ```
 
 - The code is in `src/`, the documentation in `src/docs/`, the tests in `tests/`.
-- The version number is set in `src/version.py`. For a release, update it at the top of this
-  file too.
+- The version number is set in `src/version.py`. For a release, update it in this file
+  too: at the top, and under Technologies and packages.
 - Version ranges of packages are in `pyproject.toml`, exact versions in `requirements.txt`.
   To update one, run `pip install -U NAME`, then copy the new versions from
   `pip freeze --exclude-editable` into `requirements.txt`.
