@@ -1,4 +1,4 @@
-"""Adding agents dynamically: ACP handshake, generated profiles, import, remove."""
+"""Adding an agent: ACP handshake, generated profile, first prompt, CLI."""
 
 from __future__ import annotations
 
@@ -11,25 +11,25 @@ import pytest
 from typer.testing import CliRunner
 
 from src.adapters.acp_adapter import AcpAdapter
-from src.adapters.acp_probe import AcpProbeError, acp_handshake, session_options
+from src.adapters.acp_probe import acp_handshake
 from src.adapters.base import DoneEvent, PermissionLevel, SessionOptions
 from src.adapters.profile import load_profiles
 from src.cli import app
 from src.cli.context import AppContext, build_context
 from src.config.settings import parse_settings
 from src.discovery.registration import (
-    import_profile,
-    probe_acp_command,
     profile_path,
-    remove_profile,
     write_acp_profile,
 )
-from src.utils.errors import UserError
+from tests.acp_helpers import FakeServer
 from tests.conftest import FAKE_ACP_PROFILE
-from tests.test_acp_adapter import FakeServer
 
 runner = CliRunner()
+
+
 SETTINGS = parse_settings("", "test")
+
+
 OPTIONS = [
     {
         "id": "model",
@@ -43,6 +43,8 @@ OPTIONS = [
     },
     {"id": "effort", "category": "thought_level", "options": [{"value": "low"}, {"value": "high"}]},
 ]
+
+
 SPEC: dict[str, Any] = {
     "options": OPTIONS,
     "info": {"name": "Fake Agent", "version": "3.2.1"},
@@ -87,29 +89,6 @@ async def test_handshake_without_session_skips_session_new(
     info = await handshake(server, tmp_path, session=False)
     assert info.version == "3.2.1" and info.options == ()
     assert "session/new" not in server.methods()
-
-
-async def test_a_program_that_is_not_acp_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(AcpProbeError, match="not an ACP agent"):
-        await acp_handshake(
-            "/bin/cat", ["/dev/null"], env={}, cwd=tmp_path, timeout=5, grace=1, open_session=True
-        )
-
-
-def test_older_models_and_modes_fields_are_understood() -> None:
-    options = session_options(
-        {
-            "models": {"availableModels": [{"modelId": "a", "name": "A"}], "currentModelId": "a"},
-            "modes": {
-                "availableModes": [{"id": "default"}, {"id": "yolo"}],
-                "currentModeId": "default",
-            },
-        }
-    )
-    assert [(o.category, o.legacy, [c.value for c in o.choices]) for o in options] == [
-        ("model", "set_model", ["a"]),
-        ("mode", "set_mode", ["default", "yolo"]),
-    ]
 
 
 async def test_generated_profile_is_valid_and_drives_the_agent(
@@ -187,45 +166,6 @@ async def test_adapter_uses_set_model_and_set_mode_for_older_agents(
     async with contextlib.aclosing(adapter.prompt(session, "hi")) as events:
         _ = [e async for e in events]
     assert {"session/set_model", "session/set_mode"} <= set(server.methods())
-
-
-async def test_probe_acp_command_errors(tmp_path: Path) -> None:
-    with pytest.raises(UserError, match="not found on PATH"):
-        await probe_acp_command(["no-such-agent-xyz"], {"PATH": "/usr/bin"}, tmp_path, 5, 1)
-    with pytest.raises(UserError, match="after --"):
-        await probe_acp_command([], {"PATH": "/usr/bin"}, tmp_path, 5, 1)
-
-
-def test_import_validates_and_refuses_mismatched_ids(tmp_path: Path) -> None:
-    folder = tmp_path / "agents"
-    source = tmp_path / "mine.toml"
-    source.write_text(FAKE_ACP_PROFILE)
-    profile = import_profile(folder / "mine.toml", "mine", source)
-    assert profile.display_name == "Fake ACP"
-    bad = tmp_path / "x.toml"
-    bad.write_text('id = "other"\n' + FAKE_ACP_PROFILE)
-    with pytest.raises(UserError, match='profile of "other"'):
-        import_profile(folder / "mine.toml", "mine", bad)
-    broken = tmp_path / "broken.toml"
-    broken.write_text("display_name = 1\n")
-    with pytest.raises(UserError, match="invalid agent profile"):
-        import_profile(folder / "broken.toml", "broken", broken)
-
-
-def test_names_overwrites_and_removal(tmp_path: Path) -> None:
-    folder = tmp_path / "agents"
-    with pytest.raises(UserError, match="invalid agent name"):
-        profile_path(folder, "Bad Name", force=False)
-    source = tmp_path / "beta.toml"
-    source.write_text(FAKE_ACP_PROFILE)
-    import_profile(folder / "beta.toml", "beta", source)
-    with pytest.raises(UserError, match="already exists"):
-        profile_path(folder, "beta", force=False)
-    assert profile_path(folder, "beta", force=True) == folder / "beta.toml"
-    remove_profile(folder, "beta")
-    assert load_profiles(folder) == {}
-    with pytest.raises(UserError, match='no agent "beta"'):
-        remove_profile(folder, "beta")
 
 
 # --- CLI ------------------------------------------------------------------------

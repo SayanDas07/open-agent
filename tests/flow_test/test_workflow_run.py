@@ -4,124 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from src.adapters.base import (
     AgentEvent,
-    DoneEvent,
     ErrorEvent,
     PermissionDeniedEvent,
     PermissionLevel,
     SessionHandle,
-    TextEvent,
 )
-from src.config.paths import Paths
-from src.config.settings import Settings
-from src.discovery.service import DiscoveryService
 from src.engine.runner import HumanAnswer
-from src.engine.service import RunOutcome, RunService, parse_inputs
-from src.engine.spec import InputSpec
-from src.store.store import Store
 from src.utils.errors import UserError
-from src.workspace.manager import Workspace
 from tests.conftest import git
+from tests.engine_helpers import LINEAR, LOOP, PARALLEL, REVIEW, Env, Human, builds_on, done, writes
 from tests.fakes import FakeAdapter, request_of
-
-Script = Callable[[str, SessionHandle], Sequence[AgentEvent]]
-
-
-def done(text: str) -> list[AgentEvent]:
-    return [TextEvent(text), DoneEvent("end_turn", text)]
-
-
-def writes(name: str, content: str = "x\n", reply: str = "ok") -> Script:
-    def script(_text: str, session: SessionHandle) -> list[AgentEvent]:
-        (session.options.cwd / name).write_text(content)
-        return done(reply)
-
-    return script
-
-
-class Human:
-    """Scripted answers; ``None`` means nobody is there."""
-
-    def __init__(
-        self, answers: Sequence[HumanAnswer | None] = (), confirms: Sequence[bool | None] = ()
-    ) -> None:
-        self.answers = list(answers)
-        self.confirms = list(confirms)
-        self.asked: list[str] = []
-
-    async def ask(self, node_id: str, prompt: str) -> HumanAnswer | None:
-        self.asked.append(prompt)
-        return self.answers.pop(0) if self.answers else None
-
-    async def confirm(self, question: str) -> bool | None:
-        self.asked.append(question)
-        return self.confirms.pop(0) if self.confirms else None
-
-
-class Env:
-    def __init__(self, tmp_path: Path, store: Store, settings: Settings, repo: Path) -> None:
-        self.tmp_path = tmp_path
-        self.store = store
-        self.settings = settings
-        self.repo = repo
-        self.paths = Paths(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
-        self.events: list[tuple[str | None, Any]] = []
-        self.warnings: list[str] = []
-
-    def service(self, *adapters: FakeAdapter) -> RunService:
-        registry = {a.id: a for a in adapters}
-        workspace = Workspace(self.paths.locks_dir, 10.0, "openagent", "openagent@localhost")
-        discovery = DiscoveryService(registry, self.store, self.settings)
-        return RunService(
-            registry,
-            discovery,
-            self.store,
-            self.paths,
-            self.settings,
-            workspace,
-            {"PATH": "/usr/bin:/bin"},
-        )
-
-    def write(self, text: str) -> Path:
-        path = self.tmp_path / "wf.yaml"
-        path.write_text(text)
-        return path
-
-    async def run(
-        self,
-        service: RunService,
-        text: str,
-        inputs: dict[str, str] | None = None,
-        human: Human | None = None,
-        stop: asyncio.Event | None = None,
-    ) -> RunOutcome:
-        prepared = await service.prepare(
-            self.write(text), inputs or {}, self.repo, self.warnings.append
-        )
-        return await service.start(
-            prepared,
-            human=human or Human(),
-            emit=lambda node, event: self.events.append((node, event)),
-            stop=stop or asyncio.Event(),
-        )
-
-    def node_statuses(self, run_id: str) -> list[tuple[str, int, int, str]]:
-        return [
-            (n.node_id, n.loop_round, n.attempt, n.status)
-            for n in self.store.node_runs.list_by_run(run_id)
-        ]
-
-
-@pytest.fixture
-def env(tmp_path: Path, store: Store, settings: Settings, repo: Path) -> Env:
-    return Env(tmp_path, store, settings, repo)
 
 
 def head(path: Path) -> str:
@@ -129,20 +27,6 @@ def head(path: Path) -> str:
 
 
 # --- the happy path --------------------------------------------------------------
-
-LINEAR = """
-version: 1
-name: linear
-inputs: {task: string}
-defaults: {agent: alpha}
-nodes:
-  build: {type: agent, task: "Do: {{ inputs.task }}"}
-  check: {type: shell, run: "test -f feature.txt && echo found-it"}
-edges:
-  - {from: start, to: build}
-  - {from: build, to: check}
-  - {from: check, to: end}
-"""
 
 
 async def test_linear_run_works_on_its_own_branch(env: Env) -> None:
@@ -181,50 +65,6 @@ async def test_merge_and_discard(env: Env) -> None:
 
 # --- loops ---------------------------------------------------------------------------
 
-LOOP = """
-version: 1
-name: loop
-defaults: {agent: alpha}
-nodes:
-  build:
-    type: agent
-    session: builder
-    task: "{% if test.exit_code %}fix: {{ test.stdout }}{% else %}build{% endif %}"
-  test: {type: shell, run: "test -f done.txt || (echo not-yet; exit 1)"}
-edges:
-  - {from: start, to: build}
-  - {from: build, to: test}
-  - {from: test, to: build, when: "test.exit_code != 0", loop: {max: LIMIT, on_max: ON_MAX}}
-  - {from: test, to: end, when: "test.exit_code == 0"}
-"""
-
-
-def builds_on(attempt: int) -> Script:
-    calls = {"n": 0}
-
-    def script(_text: str, session: SessionHandle) -> list[AgentEvent]:
-        calls["n"] += 1
-        if calls["n"] >= attempt:
-            (session.options.cwd / "done.txt").write_text("done\n")
-        return done(f"call {calls['n']}")
-
-    return script
-
-
-async def test_a_loop_without_a_session_passes_the_last_answer_forward(env: Env) -> None:
-    flow = (
-        LOOP.replace("    session: builder\n", "")
-        .replace("fix: {{ test.stdout }}", "fix: {{ test.stdout }}last: {{ build.output }}")
-        .replace("LIMIT", "5")
-        .replace("ON_MAX", "fail")
-    )
-    agent = FakeAdapter("alpha", script=builds_on(2))
-    outcome = await env.run(env.service(agent), flow)
-    assert outcome.status == "succeeded", outcome.error
-    second = agent.prompts[1].text
-    assert second == "fix: not-yet\nlast: call 1"  # no history, only the last answer
-    assert agent.prompts[0].session is not agent.prompts[1].session
-
 
 async def test_loop_runs_until_the_check_passes(env: Env) -> None:
     agent = FakeAdapter("alpha", script=builds_on(3))
@@ -243,16 +83,6 @@ async def test_loop_runs_until_the_check_passes(env: Env) -> None:
     assert agent.prompts[1].session.established
     statuses = env.node_statuses(outcome.run_id)
     assert ("build", 2, 1, "succeeded") in statuses and ("test", 2, 1, "succeeded") in statuses
-
-
-async def test_loop_limit_fails_the_run(env: Env) -> None:
-    agent = FakeAdapter("alpha", script=builds_on(99))
-    outcome = await env.run(
-        env.service(agent), LOOP.replace("LIMIT", "2").replace("ON_MAX", "fail")
-    )
-    assert outcome.status == "failed"
-    assert outcome.error == "loop test -> build reached its max of 2"
-    assert len(agent.prompts) == 3
 
 
 async def test_loop_limit_can_go_to_another_node(env: Env) -> None:
@@ -319,24 +149,6 @@ async def test_unhandled_failure_stops_the_run_and_resume_retries_it(env: Env) -
 
 # --- structured output -------------------------------------------------------------
 
-REVIEW = """
-version: 1
-name: review
-defaults: {agent: alpha}
-nodes:
-  review:
-    type: agent
-    task: review
-    output_schema:
-      verdict: {enum: [pass, fail]}
-  fixed: {type: shell, run: "echo fixing"}
-edges:
-  - {from: start, to: review}
-  - {from: review, to: end, when: "review.verdict == 'pass'"}
-  - {from: review, to: fixed, when: "review.verdict == 'fail'"}
-  - {from: fixed, to: end}
-"""
-
 
 async def test_structured_output_is_retried_then_drives_edges(env: Env) -> None:
     replies = iter(["I think it is fine", '```json\n{"verdict": "fail"}\n```'])
@@ -361,22 +173,6 @@ async def test_structured_output_that_never_matches_fails(env: Env) -> None:
 
 
 # --- parallel branches -------------------------------------------------------------
-
-PARALLEL = """
-version: 1
-name: fan
-defaults: {agent: alpha}
-nodes:
-  left: {type: agent, agent: alpha, task: left}
-  right: {type: agent, agent: beta, task: right}
-  join: {type: shell, wait: all, run: "cat left.txt right.txt"}
-edges:
-  - {from: start, to: left}
-  - {from: start, to: right}
-  - {from: left, to: join}
-  - {from: right, to: join}
-  - {from: join, to: end}
-"""
 
 
 async def test_parallel_branches_get_their_own_worktrees_and_merge_at_the_join(env: Env) -> None:
@@ -404,6 +200,7 @@ async def test_conflicting_branches_fail_at_the_join(env: Env) -> None:
 
 
 # --- people ------------------------------------------------------------------------
+
 
 APPROVE = """
 version: 1
@@ -503,17 +300,6 @@ async def test_resume_refuses_finished_or_unknown_runs(env: Env) -> None:
         )
 
 
-async def test_cancel_of_a_run_whose_process_is_gone_marks_it_cancelled(env: Env) -> None:
-    service = env.service(FakeAdapter("alpha", script=writes("feature.txt")))
-    outcome = await env.run(service, LINEAR, {"task": "x"})
-    env.store.runs.set_running(outcome.run_id, 999_999)
-    assert "no live process" in service.cancel(outcome.run_id)
-    run = env.store.runs.get(outcome.run_id)
-    assert run is not None and run.status == "cancelled"
-    with pytest.raises(UserError, match="not running"):
-        service.cancel(outcome.run_id)
-
-
 # --- preflight ----------------------------------------------------------------------
 
 
@@ -539,20 +325,6 @@ async def test_dirty_repo_warns(env: Env) -> None:
         env.write(LINEAR), {"task": "x"}, env.repo, env.warnings.append
     )
     assert any("uncommitted changes" in w for w in env.warnings)
-
-
-def test_parse_inputs_types_and_defaults() -> None:
-    specs = {
-        "n": InputSpec(type="number"),
-        "flag": InputSpec(type="boolean", default=False),
-        "name": InputSpec(required=False),
-    }
-    assert parse_inputs(specs, {"n": "3"}) == {"n": 3, "flag": False}
-    assert parse_inputs(specs, {"n": "2.5", "flag": "yes"}) == {"n": 2.5, "flag": True}
-    with pytest.raises(UserError, match="must be a number"):
-        parse_inputs(specs, {"n": "x"})
-    with pytest.raises(UserError, match="unknown input"):
-        parse_inputs(specs, {"n": "1", "zzz": "1"})
 
 
 async def test_events_are_logged_and_emitted(env: Env) -> None:
@@ -584,35 +356,6 @@ edges:
         await env.service(alpha).prepare(env.write(text), {"who": "gamma"}, env.repo, None)
 
 
-@pytest.mark.parametrize(
-    ("config", "error", "expected_calls"),
-    [
-        ({"max_turns": 1}, "turn budget", 1),
-        ({"max_reported_tokens": 3}, "token budget", 2),
-        ({"max_reported_cost_usd": 0.5}, "spend budget", 2),
-    ],
-)
-async def test_schema_repairs_share_run_budget(
-    env: Env, config: dict[str, int | float], error: str, expected_calls: int
-) -> None:
-    from src.adapters.base import Usage
-
-    env.settings = env.settings.model_copy(
-        update={"harness": env.settings.harness.model_copy(update=config)}
-    )
-    replies = iter(["bad", '{"verdict":"pass"}'])
-    usage = Usage(input_tokens=1, output_tokens=1, cost_usd=0.3)
-    agent = FakeAdapter("alpha", script=lambda *_: [DoneEvent("end_turn", next(replies), usage)])
-    service = env.service(agent)
-    result = await env.run(service, REVIEW)
-    assert result.status == "failed" and error in (result.error or "")
-    resumed = await service.resume(
-        result.run_id, human=Human(), emit=lambda *_: None, stop=asyncio.Event(), warn=None
-    )
-    assert resumed.status == "failed" and error in (resumed.error or "")
-    assert len(agent.prompts) == expected_calls
-
-
 async def test_verification_blocks_success_and_keeps_full_artifacts(env: Env) -> None:
     agent = FakeAdapter("alpha", script=writes("feature.txt"))
     flow = LINEAR.replace(
@@ -623,27 +366,6 @@ async def test_verification_blocks_success_and_keeps_full_artifacts(env: Env) ->
     assert env.node_statuses(outcome.run_id) == [("build", 0, 1, "failed")]
     path = outcome.run_dir / "artifacts/build/r0-a1/verify-1/stderr.txt"
     assert path.read_text() == "bad\n"
-
-
-async def test_workflow_deadline_stops_slow_agent(env: Env) -> None:
-    env.settings = env.settings.model_copy(
-        update={"harness": env.settings.harness.model_copy(update={"max_runtime": 0.1})}
-    )
-    result = await env.run(env.service(FakeAdapter("alpha", delay=3)), REVIEW)
-    assert result.status == "failed" and "time budget" in (result.error or "")
-
-
-async def test_isolated_lanes_do_not_share_named_sessions(env: Env) -> None:
-    def write(text: str, handle: SessionHandle) -> Sequence[AgentEvent]:
-        return writes(f"{text}.txt")(text, handle)
-
-    agent = FakeAdapter("alpha", script=write)
-    flow = PARALLEL.replace("agent: beta", "agent: alpha").replace(
-        "task:", "session: explorer, task:"
-    )
-    result = await env.run(env.service(agent), flow)
-    assert result.status == "succeeded"
-    assert len({p.session.agent_session_id for p in agent.prompts}) == 2
 
 
 async def test_shell_keeps_only_byte_tail_in_state_and_full_artifacts(env: Env) -> None:
@@ -658,55 +380,3 @@ async def test_shell_keeps_only_byte_tail_in_state_and_full_artifacts(env: Env) 
     assert path.stat().st_size == 4099
     assert len(check.output["stdout"]) == 1024
     assert check.output["stdout"] == path.read_text()[-1024:]
-
-
-async def test_node_budget_preserves_pending_work_for_resume(env: Env) -> None:
-    original = env.settings
-    env.settings = original.model_copy(
-        update={"harness": original.harness.model_copy(update={"max_node_starts": 1})}
-    )
-    agent = FakeAdapter("alpha", script=writes("feature.txt"))
-    result = await env.run(env.service(agent), LINEAR, {"task": "x"})
-    assert result.status == "failed" and "node budget" in (result.error or "")
-    env.settings = original
-    resumed = await env.service(agent).resume(
-        result.run_id, human=Human(), emit=lambda *_: None, stop=asyncio.Event(), warn=None
-    )
-    assert resumed.status == "succeeded"
-    assert len(agent.prompts) == 1
-
-
-async def test_a_rejected_plan_is_replanned_with_the_previous_plan_and_feedback(env: Env) -> None:
-    plans = iter(["plan A", "plan B"])
-    agent = FakeAdapter(
-        "alpha",
-        script=lambda text, _s: done(next(plans) if text.startswith("Plan") else "built"),
-    )
-    text = """
-version: 1
-name: replan
-defaults: {agent: alpha}
-nodes:
-  plan:
-    type: agent
-    permissions: read
-    task: |
-      Plan it.
-      {% if plan.output %}Your previous plan: {{ plan.output }}
-      It was sent back: {{ check.comment }}{% endif %}
-  check: {type: human, prompt: "Approve {{ plan.output }}?"}
-  build: {type: agent, task: "Build {{ plan.output }}"}
-edges:
-  - {from: start, to: plan}
-  - {from: plan, to: check}
-  - {from: check, to: plan, when: "not check.approved", loop: {max: 3, on_max: fail}}
-  - {from: check, to: build, when: "check.approved"}
-  - {from: build, to: end}
-"""
-    human = Human([HumanAnswer(False, "too big"), HumanAnswer(True)])
-    outcome = await env.run(env.service(agent), text, human=human)
-    assert outcome.status == "succeeded", outcome.error
-    first, second, build = (p.text for p in agent.prompts)
-    assert "previous plan" not in first
-    assert "Your previous plan: plan A" in second and "It was sent back: too big" in second
-    assert build == "Build plan B"

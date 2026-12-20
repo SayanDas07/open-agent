@@ -439,7 +439,10 @@ root/
 │   ├── ui/               tables, live output, watch, terminal questions
 │   ├── utils/            errors, durations, clock
 │   └── docs/             these documents; left out of the installed package
-├── tests/                pytest suite, fake adapter, fake ACP server
+├── tests/                fake adapter, fake ACP server, shared helpers
+│   ├── unit_tests/       one part tested alone
+│   ├── flow_test/        whole user flows: workflow runs, exec, CLI, chat, adding agents
+│   └── regression_test/  fixed bugs and rules that must never break
 ├── AGNETS.md             engineering rules for coding agents
 ├── README.md
 ├── pyproject.toml        metadata, version ranges, tool settings

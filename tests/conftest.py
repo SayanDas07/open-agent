@@ -14,6 +14,9 @@ from src.config.settings import Settings, parse_settings
 from src.discovery.service import DiscoveryService
 from src.harness.exec_service import ExecService
 from src.store.store import Store
+from src.workspace.manager import Workspace
+from tests.acp_helpers import FakeServer
+from tests.engine_helpers import Env
 from tests.fakes import FakeAdapter
 
 FAKE_ACP_PROFILE = """
@@ -102,3 +105,18 @@ def repo(tmp_path: Path) -> Path:
     git(path, "add", "-A")
     git(path, "commit", "-qm", "init")
     return path
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> FakeServer:
+    return FakeServer(tmp_path / "acp")
+
+
+@pytest.fixture
+def env(tmp_path: Path, store: Store, settings: Settings, repo: Path) -> Env:
+    return Env(tmp_path, store, settings, repo)
+
+
+@pytest.fixture
+def workspace(tmp_path: Path) -> Workspace:
+    return Workspace(tmp_path / "locks", 10.0, "openagent", "openagent@localhost")

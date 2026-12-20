@@ -16,11 +16,27 @@ from src.adapters.base import (
 )
 from src.config.settings import parse_settings
 from src.harness.exec_service import ExecResult, ExecService, SessionRef
-from src.harness.memory import Memory, tool_list
+from src.harness.memory import Memory
 from src.store.store import Store
+from tests.exec_helpers import request, service
 from tests.fakes import FakeAdapter, request_of
-from tests.test_exec_service import request
-from tests.test_harness import service
+
+
+async def test_autocompact_rolls_over_when_the_agent_reports_a_full_context(
+    store: Store, tmp_path: Path
+) -> None:
+    events: list[AgentEvent] = [ContextEvent(900, 1024), DoneEvent("end_turn", "use the parser")]
+    adapter = FakeAdapter("alpha", script=lambda *_: events)
+    runner = service(adapter, store, tmp_path, 'memory = "agent"\nautocompact = true')
+    first = await runner.execute(request(tmp_path))
+    second = await runner.execute(
+        request(tmp_path, continue_session=SessionRef(first.run_id, "main"), prompt="fix it")
+    )
+    assert first.agent_session_id != second.agent_session_id
+    assert "use the parser" in adapter.prompts[-1].text
+    assert adapter.prompts[-1].text.endswith("fix it")
+    assert "context_compacted" in (second.run_dir / "events.jsonl").read_text()
+
 
 SUMMARY = "Summary: the parser was fixed."
 
@@ -110,22 +126,6 @@ async def test_unfinished_turns_are_remembered(store: Store, tmp_path: Path) -> 
     result = await runner.execute(request(tmp_path, prompt="fix it"))
     [turn] = history(store, result).turns()
     assert turn.answer == "half done\n[did not finish: network down]"
-
-
-def test_recent_turns_stay_in_full_and_tools_are_bounded(store: Store, tmp_path: Path) -> None:
-    now = "2026-01-01T00:00:00Z"
-    store.runs.create("r1", {}, str(tmp_path), now)
-    store.sessions.create("s1", "r1", "main", "alpha", None, now)
-    memory = Memory(store, "s1", parse_settings("", "t").harness)
-    for word in ("old", "mid", "new"):
-        memory.record(word, word * 200, ["Read a", "Read a", "Edit b"])
-    fold, keep = memory.split()
-    assert [t.request for t in fold + keep] == ["old", "mid", "new"]
-    assert keep and keep[-1].request == "new"
-    assert memory.split(force=True) == (memory.turns(), [])
-    assert memory.turns()[0].tools == ("Read a", "Edit b")
-    assert len(tool_list([f"t{i}" for i in range(50)])) == 21
-    assert memory.compose("next").endswith("Current request:\nnext")
 
 
 async def test_chat_keeps_every_turn_and_compact_folds_them(tmp_path: Path) -> None:

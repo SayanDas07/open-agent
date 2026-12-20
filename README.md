@@ -156,7 +156,10 @@ efforts = ["high"]
 ruff check src tests
 ruff format --check src tests
 mypy
-pytest --cov
+pytest --cov                    # everything
+pytest tests/unit_tests         # one part tested alone
+pytest tests/flow_test          # whole user flows: runs, exec, CLI, chat, adding agents
+pytest tests/regression_test    # fixed bugs and rules that must never break
 ```
 
 Code lives directly in `src/` (import package `src`), docs in `src/docs/`, tests in

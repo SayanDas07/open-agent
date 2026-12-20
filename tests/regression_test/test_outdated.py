@@ -14,7 +14,7 @@ from src.adapters.profile import Profile
 from src.config.settings import parse_settings
 from src.discovery.registration import probe_acp_command
 from src.utils.errors import UserError
-from tests.test_acp_adapter import FakeServer
+from tests.acp_helpers import FakeServer
 
 UPDATES = parse_settings("", "test").updates
 ADVICE = UpdateAdvice.from_settings(UPDATES.outdated_patterns, UPDATES.culprit_patterns)

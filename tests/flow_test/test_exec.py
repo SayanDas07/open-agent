@@ -1,4 +1,4 @@
-"""Single-node runs end to end, with the fake adapter."""
+"""Single prompts end to end, with the fake adapter."""
 
 from __future__ import annotations
 
@@ -16,38 +16,16 @@ from src.adapters.base import (
     AuthUnknown,
     DoneEvent,
     ErrorEvent,
-    PermissionLevel,
     SessionHandle,
     TextEvent,
 )
 from src.config.settings import parse_settings
 from src.discovery.service import DiscoveryService
-from src.harness.exec_service import ExecRequest, ExecService, SessionRef
+from src.harness.exec_service import ExecService, SessionRef
 from src.store.store import Store
 from src.utils.errors import UserError
+from tests.exec_helpers import DEFAULTS, request, service_for
 from tests.fakes import FakeAdapter, request_of
-
-DEFAULTS = parse_settings("", "test")
-
-
-def request(tmp_path: Path, **overrides: object) -> ExecRequest:
-    base: dict[str, object] = {
-        "agent": "alpha",
-        "prompt": "hello",
-        "cwd": tmp_path,
-        "permissions": PermissionLevel.READ,
-        "timeout": 30.0,
-        "session_name": "main",
-    }
-    base.update(overrides)
-    return ExecRequest(**base)  # type: ignore[arg-type]
-
-
-def service_for(adapter: FakeAdapter, store: Store, tmp_path: Path) -> ExecService:
-    registry = {adapter.id: adapter}
-    return ExecService(
-        registry, DiscoveryService(registry, store, DEFAULTS), store, tmp_path / "runs"
-    )
 
 
 async def test_successful_run_is_recorded(
@@ -245,25 +223,3 @@ async def test_timeout_fails_the_run(store: Store, tmp_path: Path) -> None:
     assert result.status == "failed"
     assert result.error is not None
     assert "timed out" in result.error
-
-
-async def test_crash_mid_stream_never_leaves_a_running_run(store: Store, tmp_path: Path) -> None:
-    def script(_text: str, _s: SessionHandle) -> Sequence[AgentEvent]:
-        raise RuntimeError("adapter bug")
-
-    service = service_for(FakeAdapter("alpha", script=script), store, tmp_path)
-    with pytest.raises(RuntimeError, match="adapter bug"):
-        await service.execute(request(tmp_path))
-    (run_dir,) = (tmp_path / "runs").iterdir()
-    run = store.runs.get(run_dir.name)
-    assert run is not None
-    assert run.status == "failed"
-
-
-def test_session_ref_parsing() -> None:
-    assert SessionRef.parse("r1", "main") == SessionRef("r1", "main")
-    assert SessionRef.parse("r1:planner", "main") == SessionRef("r1", "planner")
-    with pytest.raises(UserError):
-        SessionRef.parse(":x", "main")
-    with pytest.raises(UserError):
-        SessionRef.parse("r1:bad name", "main")
