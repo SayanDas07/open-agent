@@ -1,0 +1,44 @@
+version: 1
+name: fix-tests
+description: Run the tests; while they fail, let an agent fix the code (up to 4 rounds).
+
+inputs:
+  test_command:
+    type: string
+    description: Command that runs the tests
+  agent:
+    type: string
+    description: The agent that fixes the code
+
+defaults:
+  agent: "{{ inputs.agent }}"
+  permissions: edit
+  timeout: 20m
+
+nodes:
+  test:
+    type: shell
+    run: "{{ inputs.test_command }}"
+
+  fix:
+    type: agent
+    task: |
+      The test command `{{ inputs.test_command }}` fails. Find the cause and fix the code
+      (not the tests, unless a test is clearly wrong).
+      {% if fix.output %}
+      The tests still fail after your previous attempt, which is already in the files.
+      Your previous attempt said:
+      {{ fix.output }}
+      {% endif %}
+
+      stdout:
+      {{ test.stdout }}
+
+      stderr:
+      {{ test.stderr }}
+
+edges:
+  - { from: start, to: test }
+  - { from: test, to: end, when: "test.exit_code == 0" }
+  - { from: test, to: fix, when: "test.exit_code != 0", loop: { max: 4, on_max: fail } }
+  - { from: fix, to: test }

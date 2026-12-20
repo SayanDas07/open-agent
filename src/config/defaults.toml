@@ -1,0 +1,99 @@
+# Default settings shipped with openagent.
+#
+# Every value here can be overridden in ~/.config/openagent/config.toml, using the
+# same keys. Nothing in this file is agent-specific: what openagent knows about
+# each agent lives in the profiles you add (~/.config/openagent/agents/*.toml).
+
+[chat]
+mode = "manual"          # plan | manual | auto; Shift+Tab cycles them in the chat
+agent = ""               # agent the chat opens with; empty = the first one you added
+max_log_lines = 5000     # lines kept on screen (the full transcript stays in the run folder)
+
+[exec]
+timeout = "20m"          # stop a single-node run after this long
+permissions = "read"     # read | edit | full; exec has no worktree, so read by default
+session = "main"         # session name recorded for exec runs
+
+[run]
+node_timeout = "30m"     # per-node timeout when the workflow does not set one
+permissions = "edit"     # per-node permissions when the workflow does not set them
+retries = 0              # extra attempts after a node fails
+max_parallel = 4         # nodes running at the same time
+shell = ["/bin/sh", "-c"]  # how shell nodes run their command
+capture_bytes = 65536    # stdout/stderr kept per shell node (full output goes to artifacts)
+structured_output_retries = 1  # re-asks when an agent's JSON does not match output_schema
+branch_prefix = "openagent/"     # run branches are <prefix><run-id>
+commit_name = "openagent"        # commit identity used only when git has none configured
+commit_email = "openagent@localhost"
+lock_timeout = "60s"           # wait for another run's git operation on the same repo
+
+[processes]
+probe_timeout = "15s"    # detection commands (version, login, help, models)
+kill_grace = "5s"        # between SIGTERM and SIGKILL when stopping an agent
+
+[storage]
+busy_timeout = "5s"      # SQLite wait when another openagent process holds the lock
+
+[watch]
+refresh = "500ms"        # how often `openagent watch` redraws
+
+[acp_permissions]
+# When `openagent agents add` writes a profile for an ACP agent: the tool kinds
+# (ACP's standard names) approved at each level when the agent asks. "*" = all.
+read = ["read", "search", "think"]
+edit = ["read", "search", "think", "edit", "delete", "move"]
+full = ["*"]
+
+[updates]
+# Wordings (case-insensitive regular expressions) that mean an agent, or the ACP
+# bridge in front of it, is out of date. When an agent's error matches one,
+# openagent explains how to update it. Generic on purpose: no agent names.
+outdated_patterns = [
+  "\\b(requires?|needs?) (a )?(newer|later|more recent) version\\b",
+  "\\b(upgrade|update) to (a |the )?(newer|latest|more recent)\\b",
+  "\\bplease (upgrade|update)\\b",
+  "\\b(out of date|outdated)\\b",
+  "\\bno longer supported\\b",
+  "\\bunsupported (acp |protocol |client |api )?version\\b",
+  "\\b(minimum|min\\.?) (required |supported )?version\\b",
+  "\\bversion \\S+ or (later|newer|above)\\b",
+]
+# When an error names the part that must be newer ("requires a newer version of
+# X"), these find it; the group named `what` is shown in the advice.
+culprit_patterns = [
+  "\\b(?:newer|later|more recent) version of (?:the )?(?P<what>[\\w.@/-]+(?: [\\w.@/-]+){0,2}?)(?=[.,;:!)]|\\s+(?:to|is|and|or|in|for|before|with)\\b|$)",
+  "\\b(?:upgrade|update) (?:the )?(?P<what>[\\w.@/-]+) to (?:a |the )?(?:newer|latest)\\b",
+]
+
+[harness]
+capture_chars = 65536          # retained result/tool preview; full events stay on disk
+max_tool_calls = 200           # observed calls per prompt; cancellation is reactive
+repeat_limit = 5               # consecutive identical calls with known inputs
+max_reported_tokens = 0       # per run, when the worker reports usage; 0 = no limit
+max_reported_cost_usd = 0.0   # per run, only if the worker reports cost; 0 = no limit
+transient_retries = 2          # read-only, no observed work, explicitly retryable errors
+retry_backoff = "1s"
+retry_backoff_max = "30s"
+max_node_starts = 1000         # workflow-wide, persisted across resume
+max_turns = 100               # includes retries and schema repairs
+max_runtime = "2h"            # active workflow time, or exec deadline if shorter
+context_tokens = 128000       # used only when the agent does not report its window
+memory = "openagent"          # who keeps a conversation's memory:
+                              #   openagent: each prompt starts a fresh agent session carrying
+                              #     openagent's own history; openagent compacts it
+                              #   agent: the agent keeps its session and compacts it itself
+history_share = 0.3           # memory=openagent: history may fill this part of the window
+                              # before openagent summarises older turns
+autocompact = false           # memory=agent only: true rolls a session over with excerpts at
+                              # compact_at; false leaves compaction to the agent
+compact_at = 0.70
+summary_chars = 4096
+
+[harness.confirm]
+# Tool kinds (ACP's standard names) you are asked about before they run, at each
+# permission level, when the agent asks: your answer decides, whatever the level
+# otherwise allows. Without an answer (no terminal) they are refused.
+# read is PLAN mode, edit is MANUAL mode, full is AUTO mode.
+read = []
+edit = ["delete", "move", "execute"]
+full = []

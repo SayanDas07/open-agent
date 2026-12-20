@@ -1,0 +1,108 @@
+version: 1
+name: feature-build
+description: One agent plans, another builds, tests and a strict review loop, then you decide.
+
+inputs:
+  task:
+    type: string
+    description: What to build
+  test_command:
+    type: string
+    description: Command that runs the tests
+    default: make test
+  planner:
+    type: string
+    description: Agent that plans (read-only)
+  builder:
+    type: string
+    description: Agent that writes the code
+  reviewer:
+    type: string
+    description: Agent that reviews the change
+
+defaults:
+  timeout: 30m
+  permissions: edit
+
+nodes:
+  plan:
+    type: agent
+    agent: "{{ inputs.planner }}"
+    permissions: read
+    task: |
+      Plan this feature: {{ inputs.task }}
+      Do not change any code. End your reply with the complete plan as a markdown document.
+      {% if plan.output %}
+      This is another round. Your previous plan was:
+      {{ plan.output }}
+      {% endif %}
+
+  build:
+    type: agent
+    agent: "{{ inputs.builder }}"
+    task: |
+      Implement this plan in the repository:
+
+      {{ plan.output }}
+      {% if build.output %}
+      This is another round. Your changes so far are already in the files.
+      Your previous attempt said:
+      {{ build.output }}
+      {% endif %}
+      {% if test.exit_code %}
+      The tests failed. Fix the code so they pass. Test output:
+      {{ test.stdout }}
+      {{ test.stderr }}
+      {% endif %}
+      {% if review.verdict == 'fail' %}
+      A reviewer found these issues. Fix them:
+      {% for issue in review.issues %}- {{ issue }}
+      {% endfor %}
+      {% endif %}
+      {% if approve.comment %}
+      You were asked for changes: {{ approve.comment }}
+      {% endif %}
+
+  test:
+    type: shell
+    run: "{{ inputs.test_command }}"
+    timeout: 20m
+
+  changes:
+    type: shell
+    run: "git diff {{ run.base }} HEAD"
+
+  review:
+    type: agent
+    agent: "{{ inputs.reviewer }}"
+    permissions: read
+    task: |
+      Review this change against the plan. Be strict: correctness, tests, security.
+
+      Plan:
+      {{ plan.output }}
+
+      Diff:
+      {{ changes.stdout }}
+    output_schema:
+      verdict:
+        enum: [pass, fail]
+      issues:
+        type: array
+        items: string
+
+  approve:
+    type: human
+    prompt: "Feature '{{ inputs.task }}' passed tests and review. Accept the result?"
+
+edges:
+  - { from: start, to: plan }
+  - { from: plan, to: build }
+  - { from: build, to: test }
+  - { from: test, to: build, when: "test.exit_code != 0", loop: { max: 3, on_max: fail } }
+  - { from: test, to: changes, when: "test.exit_code == 0" }
+  - { from: changes, to: review }
+  - { from: review, to: build, when: "review.verdict == 'fail'", loop: { max: 2, on_max: approve } }
+  - { from: review, to: approve, when: "review.verdict == 'pass'" }
+  - { from: approve, to: end, when: "approve.approved" }
+  - { from: approve, to: build, when: "not approve.approved", loop: { max: 2, on_max: fail } }

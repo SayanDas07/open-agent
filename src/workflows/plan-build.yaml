@@ -1,0 +1,41 @@
+version: 1
+name: plan-build
+description: One agent plans read-only, then implements that plan.
+
+inputs:
+  task:
+    type: string
+    description: What to build
+  agent:
+    type: string
+    description: The agent that plans and builds
+
+defaults:
+  agent: "{{ inputs.agent }}"
+  timeout: 30m
+
+nodes:
+  plan:
+    type: agent
+    permissions: read
+    task: |
+      Make a short implementation plan for: {{ inputs.task }}
+      Do not change any files yet.
+      {% if plan.output %}
+      This is another round. Your previous plan was:
+      {{ plan.output }}
+      {% endif %}
+
+  build:
+    type: agent
+    permissions: edit
+    task: |
+      Implement this plan for: {{ inputs.task }}
+      Keep the change minimal and focused.
+
+      {{ plan.output }}
+
+edges:
+  - { from: start, to: plan }
+  - { from: plan, to: build }
+  - { from: build, to: end }

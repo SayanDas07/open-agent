@@ -1,0 +1,58 @@
+version: 1
+name: second-opinion
+description: Two agents review the repository in parallel, then a third merges their findings.
+
+inputs:
+  first:
+    type: string
+    description: First reviewing agent
+  second:
+    type: string
+    description: Second reviewing agent
+  summarizer:
+    type: string
+    description: Agent that merges both reviews
+  focus:
+    type: string
+    description: What the reviewers should look at
+    default: correctness, security and missing tests
+
+defaults:
+  permissions: read
+  timeout: 20m
+
+nodes:
+  review_a:
+    type: agent
+    agent: "{{ inputs.first }}"
+    task: |
+      Review this repository. Focus on: {{ inputs.focus }}.
+      List concrete findings with file paths. Do not change files.
+
+  review_b:
+    type: agent
+    agent: "{{ inputs.second }}"
+    task: |
+      Review this repository. Focus on: {{ inputs.focus }}.
+      List concrete findings with file paths. Do not change files.
+
+  summary:
+    type: agent
+    agent: "{{ inputs.summarizer }}"
+    wait: all
+    task: |
+      Two reviewers looked at this repository independently. Merge their findings into one
+      list, drop duplicates, and order by severity.
+
+      Reviewer A:
+      {{ review_a.output }}
+
+      Reviewer B:
+      {{ review_b.output }}
+
+edges:
+  - { from: start, to: review_a }
+  - { from: start, to: review_b }
+  - { from: review_a, to: summary }
+  - { from: review_b, to: summary }
+  - { from: summary, to: end }
