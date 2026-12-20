@@ -25,7 +25,7 @@ COMMANDS: dict[str, str] = {
     "kill": "Stop a background job: /kill N",
     "exit": "Quit",
 }
-"""openagent's own commands. Any other /name the agent offers is passed to the agent."""
+"""Every command the chat knows. Any other /name is an error, never sent to the agent."""
 
 KEYS: dict[str, str] = {
     "Enter": "Send the prompt (or run the /command, or the !shell command)",

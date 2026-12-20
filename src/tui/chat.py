@@ -88,6 +88,7 @@ class ChatSession:
     autocompact: bool = False
     pending_compact: bool = False
     agent_commands: tuple[str, ...] = ()
+    """Commands the agent offers; only :meth:`compact` uses them."""
     totals: Totals = field(default_factory=Totals)
     _conversation: _Conversation | None = None
 

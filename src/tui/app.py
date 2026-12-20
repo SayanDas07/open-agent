@@ -236,9 +236,6 @@ class ChatApp(App[None]):
             if command.name in COMMANDS:
                 await self._command(command)
                 return
-            if command.name in self.chat.agent_commands:
-                self._prompt(stripped)
-                return
             self.error(f"unknown command /{command.name}; /help lists them")
             return
         self._prompt(stripped)
@@ -445,9 +442,6 @@ class ChatApp(App[None]):
         self.say(Text("commands", style="bold"))
         for name, text in COMMANDS.items():
             self.say(Text.assemble((f"  /{name:<12}", "cyan"), text))
-        if self.chat.agent_commands:
-            names = ", ".join(f"/{n}" for n in self.chat.agent_commands)
-            self.say(Text.assemble(("  agent's own: ", "cyan"), names))
         self.say(Text("keys", style="bold"))
         for key, text in KEYS.items():
             self.say(Text.assemble((f"  {key:<12}", "cyan"), text))

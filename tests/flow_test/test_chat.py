@@ -139,7 +139,6 @@ async def test_prompt_commands_and_mode_keys(context: AppContext, tmp_path: Path
         await settle(pilot, app, "done")
         await type_line(pilot, app, "/help")
         await settle(pilot, app, "/autocompact")
-        await settle(pilot, app, "agent's own: /compact, /review")
         await pilot.press("shift+tab")
         await settle(pilot, app, "mode: AUTO")
         await type_line(pilot, app, "/mode plan")
@@ -148,6 +147,12 @@ async def test_prompt_commands_and_mode_keys(context: AppContext, tmp_path: Path
         await settle(pilot, app, "context: 500 of 1000 tokens (50%)")
         await type_line(pilot, app, "/nope")
         await settle(pilot, app, "unknown command /nope")
+        adapter = context.registry["alpha"]
+        assert isinstance(adapter, FakeAdapter)
+        sent = len(adapter.prompts)
+        await type_line(pilot, app, "/review")  # the agent offers it; openagent does not
+        await settle(pilot, app, "unknown command /review")
+        assert len(adapter.prompts) == sent
         await type_line(pilot, app, "/agents")
         await settle(pilot, app, "beta")
 
