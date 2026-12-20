@@ -13,6 +13,7 @@ flowchart LR
     wp --> cmd["COMMANDS<br/>look things up"]
     wf --> hs["HARNESS<br/>what controls the agents"]
     hs --> ds["DESIGN<br/>how it is built"]
+    ds --> v1["V1.0-DELIVERABLES<br/>what V1 contains"]
 ```
 
 | Document | Purpose | Read it when |
@@ -22,6 +23,7 @@ flowchart LR
 | [COMMANDS.md](COMMANDS.md) | Every command, option and key | You need to look something up |
 | [HARNESS.md](HARNESS.md) | What controls each agent prompt | You want to know or change what an agent gets and may do |
 | [DESIGN.md](DESIGN.md) | The idea, the goal and the architecture | You want to understand or change openagent itself |
+| [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised and what was done | You want to know what is in this release and how it was checked |
 
 ## Overview of each document
 
@@ -52,6 +54,11 @@ after an agent finishes, what is recorded, and every setting with its default.
 The idea, the goal, the architecture and what version 1 delivers, mostly in diagrams. It has
 the end-to-end flow of a run, the layers, the code layout, agent discovery, the engine, git
 workspaces, the database and the security model.
+
+### [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md)
+
+The V1 release: every promised item with what was done and how it was checked, what was
+added, the release check with a real agent, and what is not part of V1.
 
 ## Find it quickly
 

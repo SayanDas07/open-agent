@@ -11,9 +11,7 @@ This document is the idea, the goal and the architecture. The details live next 
 | [WORKFLOWS.md](WORKFLOWS.md) | Writing workflows: nodes, edges, loops, templates |
 | [HARNESS.md](HARNESS.md) | Memory, limits, permissions and checks around every agent turn |
 | [COMMANDS.md](COMMANDS.md) | Every terminal command, chat command and key |
-
-In the diagrams that use colours, green boxes were verified with a real agent and blue
-boxes are covered by tests.
+| [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised, what was done, and how it was checked |
 
 ## Contents
 
@@ -58,30 +56,18 @@ flowchart LR
 ### 1.2 Who owns what
 
 ```mermaid
-flowchart LR
-    subgraph Orchestrator["openagent owns everything around the agents"]
-        o1[Sessions]
-        o2[Worktrees and branches]
-        o3[Permissions]
-        o4[Logs and artifacts]
-        o5[Loops and conditions]
-        o6[Resume]
-        o7["Conversation memory:<br/>history, window, compaction"]
-    end
-    subgraph Agent["Each agent owns only its task"]
-        g1[Read code]
-        g2[Write code]
-        g3[Answer]
-    end
-    Orchestrator -->|task, model, effort, permissions| Agent
-    Agent -->|normalized event stream| Orchestrator
+flowchart TB
+    oa["<b>openagent owns everything around the agents</b><br/>sessions, worktrees and branches, permissions,<br/>logs and artifacts, loops and conditions, resume,<br/>conversation memory: history, window, compaction"]
+    ag["<b>Each agent owns only its task</b><br/>read code, write code, answer"]
+    oa -->|"task, model, effort, permissions"| ag
+    ag -->|"normalized event stream"| oa
 ```
 
 ### 1.3 Core concepts
 
 ```mermaid
 classDiagram
-    direction LR
+    direction TB
     class Profile {
         agent described as data
         added by you, never built in
@@ -152,6 +138,7 @@ as the agent reported it, passed through unchanged.
 ### 1.4 Principles
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"git0": "#334155", "gitBranchLabel0": "#ffffff", "cScale0": "#1d4ed8", "cScaleLabel0": "#ffffff", "cScale1": "#15803d", "cScaleLabel1": "#ffffff", "cScale2": "#7e22ce", "cScaleLabel2": "#ffffff", "cScale3": "#b45309", "cScaleLabel3": "#ffffff", "cScale4": "#be123c", "cScaleLabel4": "#ffffff", "cScale5": "#0f766e", "cScaleLabel5": "#ffffff", "cScale6": "#4338ca", "cScaleLabel6": "#ffffff", "cScale7": "#475569", "cScaleLabel7": "#ffffff"}}}%%
 mindmap
   root((openagent principles))
     Nothing hardcoded
@@ -182,6 +169,7 @@ mindmap
 ### 1.5 Non-goals
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"git0": "#334155", "gitBranchLabel0": "#ffffff", "cScale0": "#1d4ed8", "cScaleLabel0": "#ffffff", "cScale1": "#15803d", "cScaleLabel1": "#ffffff", "cScale2": "#7e22ce", "cScaleLabel2": "#ffffff", "cScale3": "#b45309", "cScaleLabel3": "#ffffff", "cScale4": "#be123c", "cScaleLabel4": "#ffffff", "cScale5": "#0f766e", "cScaleLabel5": "#ffffff", "cScale6": "#4338ca", "cScaleLabel6": "#ffffff", "cScale7": "#475569", "cScaleLabel7": "#ffffff"}}}%%
 mindmap
   root((Not openagent))
     Platforms
@@ -211,20 +199,28 @@ repository. You watch it live, it loops until the tests pass, and you decide whe
 to merge.
 
 ```mermaid
-journey
-    title A day with openagent
-    section Setup, once
-      openagent agents add for each agent you use: 5: You
-      openagent init picks a workflow to edit: 4: You
-    section Each task
-      openagent run feature-build "add OAuth login": 5: You
-      Planner agent writes the plan: 5: Agent A
-      Builder agent implements on a worktree branch: 5: Agent B
-      Tests run, failures loop back to builder: 4: shell
-      Strict review, issues loop back: 4: Agent A
-      Approve the result: 5: You
-    section Finish
-      openagent merge, or openagent discard: 5: You
+flowchart TB
+    subgraph setup["Setup, once"]
+        direction LR
+        s1["openagent agents add<br/>for each agent you use"]:::you --> s2["openagent init<br/>picks a workflow to edit"]:::you
+    end
+    subgraph task["Each task"]
+        direction TB
+        t1["openagent run feature-build 'add OAuth login'"]:::you --> t2["Planner writes the plan"]:::agent
+        t2 --> t3["Builder implements it on a worktree branch"]:::agent
+        t3 --> t4["Tests run"]:::shell
+        t4 -->|fail| t3
+        t4 -->|pass| t5["Reviewer checks strictly"]:::agent
+        t5 -->|issues| t3
+        t5 -->|pass| t6["You approve the result"]:::you
+    end
+    subgraph finish["Finish"]
+        f1["openagent merge, or openagent discard"]:::you
+    end
+    setup --> task --> finish
+    classDef you fill:#1e40af,stroke:#93c5fd,color:#ffffff
+    classDef agent fill:#6b21a8,stroke:#d8b4fe,color:#ffffff
+    classDef shell fill:#92400e,stroke:#fcd34d,color:#ffffff
 ```
 
 ### 2.2 What one command does
@@ -245,6 +241,7 @@ flowchart TB
 ### 2.3 What you control per node
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"git0": "#334155", "gitBranchLabel0": "#ffffff", "cScale0": "#1d4ed8", "cScaleLabel0": "#ffffff", "cScale1": "#15803d", "cScaleLabel1": "#ffffff", "cScale2": "#7e22ce", "cScaleLabel2": "#ffffff", "cScale3": "#b45309", "cScaleLabel3": "#ffffff", "cScale4": "#be123c", "cScaleLabel4": "#ffffff", "cScale5": "#0f766e", "cScaleLabel5": "#ffffff", "cScale6": "#4338ca", "cScaleLabel6": "#ffffff", "cScale7": "#475569", "cScaleLabel7": "#ffffff"}}}%%
 mindmap
   root((A node))
     What
@@ -292,58 +289,29 @@ agent sits behind the same adapter contract.
 
 ```mermaid
 flowchart TB
-    subgraph CLI["CLI layer"]
-        direction LR
-        c0[chat]:::tested ~~~ c1[agents, models]:::done ~~~ c2[exec]:::done ~~~ c3[run, resume, cancel]:::done ~~~ c4[watch, runs, show, logs]:::tested ~~~ c5[workflows, validate, graph, init]:::tested ~~~ c6[merge, discard]:::done
-    end
+    cli["<b>CLI and chat</b><br/>agents, models, exec, run, resume, cancel, watch, runs,<br/>show, logs, workflows, validate, graph, init, merge, discard"]:::ui
+    engine["<b>Workflow engine</b><br/>parse YAML, validate the graph, schedule nodes,<br/>evaluate edges and loops, checkpoint"]:::core
+    harness["<b>Harness</b><br/>agent turns with limits and retries, memory and compaction,<br/>shell nodes, human questions, structured outputs, event log"]:::core
+    ws["<b>Workspace</b><br/>worktree per run, lanes,<br/>commit per node, merge, discard"]:::core
+    disc["<b>Agents</b><br/>agents add, PATH lookup,<br/>ACP handshake, cache, config overlay"]:::core
+    adapter["<b>One ACP adapter</b><br/>configured by the profiles you add:<br/>native ACP agents, or agents through a bridge"]:::edge
+    os[("<b>Your machine</b><br/>agent CLIs, git,<br/>SQLite state.db, run folders")]:::os
 
-    subgraph ENGINE["Workflow engine"]
-        direction LR
-        e1[Parse YAML]:::done --> e2[Validate graph]:::done --> e3[Schedule nodes]:::done --> e4[Evaluate edges and loops]:::done --> e5[Checkpoint]:::done
-    end
+    cli --> engine
+    cli --> harness
+    cli --> disc
+    engine --> harness
+    engine --> ws
+    harness --> adapter
+    disc --> adapter
+    adapter -->|"JSON-RPC over stdin and stdout"| os
+    ws --> os
+    harness --> os
 
-    subgraph HARNESS["Harness"]
-        direction LR
-        h1[Agent turns: limits and retries]:::done
-        h6[Memory: history and compaction]:::done
-        h2[Run folder and event log]:::done
-        h3[Shell nodes]:::done
-        h4[Human questions]:::tested
-        h5[Structured outputs]:::done
-    end
-
-    subgraph WS["Workspace"]
-        direction LR
-        w1[Worktree per run]:::done ~~~ w2[Lanes for parallel branches]:::done ~~~ w3[Commit per node]:::done ~~~ w4[Merge and discard]:::done
-    end
-
-    subgraph DISC["Agents"]
-        d0[agents add: ACP handshake writes the profile]:::done --> d1[PATH lookup]:::done --> d2[ACP initialize: version, loadSession]:::done --> d3[Cache + config overlay]:::done
-    end
-
-    subgraph ADAPTERS["One ACP adapter, configured by the profiles you add"]
-        direction LR
-        a1[Native ACP agents]:::done ~~~ a2[Agents through an ACP bridge]:::done ~~~ a3[Any future ACP agent]:::tested
-    end
-
-    subgraph OS["Your machine"]
-        direction LR
-        cli1[(agent CLIs)] ~~~ cli3[(git)] ~~~ db[(SQLite state.db)] ~~~ fs[(run folders)]
-    end
-
-    CLI --> ENGINE
-    CLI --> HARNESS
-    CLI --> DISC
-    ENGINE --> HARNESS
-    ENGINE --> WS
-    HARNESS --> ADAPTERS
-    DISC --> ADAPTERS
-    ADAPTERS -->|"subprocess: JSON-RPC over stdin and stdout"| OS
-    WS --> OS
-    HARNESS --> OS
-
-    classDef done fill:#d8f0dc,stroke:#2e7d32,color:#1b3d1f
-    classDef tested fill:#dbe9f7,stroke:#1f5fa8,color:#123a66
+    classDef ui fill:#1e40af,stroke:#93c5fd,color:#ffffff
+    classDef core fill:#166534,stroke:#4ade80,color:#ffffff
+    classDef edge fill:#6b21a8,stroke:#d8b4fe,color:#ffffff
+    classDef os fill:#334155,stroke:#cbd5e1,color:#ffffff
 ```
 
 ### 3.2 End-to-end flow
@@ -352,6 +320,7 @@ One workflow run from your command to your merge: one agent plans, a second code
 third validates, and code and validate loop until the validator passes.
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 125, "actorMargin": 25}}}%%
 sequenceDiagram
     autonumber
     actor U as You
@@ -363,11 +332,11 @@ sequenceDiagram
     participant S as state.db + run folder
 
     U->>C: openagent run my-flow "add login"
-    C->>C: check workflow, inputs, agents, models, efforts
+    C->>C: check everything
     C->>W: create branch openagent/RUN_ID and its worktree
     C->>E: start the graph
 
-    rect rgb(238, 244, 251)
+    rect rgba(59, 130, 246, 0.18)
         Note over E,A: plan (read)
         E->>H: task text
         H->>A: fresh session, one prompt
@@ -377,7 +346,7 @@ sequenceDiagram
     end
 
     loop until the verdict is pass, or the loop's max
-        rect rgb(237, 247, 238)
+        rect rgba(34, 197, 94, 0.18)
             Note over E,A: code (edit)
             E->>H: plan.output + validate.issues + its own last answer
             H->>A: fresh session, one prompt
@@ -386,14 +355,14 @@ sequenceDiagram
             H-->>E: code.output
             E->>W: commit the node's changes
         end
-        rect rgb(251, 245, 234)
+        rect rgba(245, 158, 11, 0.18)
             Note over E,A: validate (read)
             E->>H: plan.output (the code is in the worktree)
             H->>A: fresh session, one prompt
             A-->>H: verdict and issues as JSON
             H-->>E: validate.verdict, validate.issues
         end
-        E->>E: evaluate the edges: back to code, or on to end
+        E->>E: pick next node
         E->>S: checkpoint (resume continues from here)
     end
 
@@ -406,7 +375,7 @@ sequenceDiagram
 **The same path through the code**
 
 ```mermaid
-flowchart LR
+flowchart TB
     user([User]) --> cli["cli or tui:<br/>parse input, show output"]
     cli --> svc["Services:<br/>check, run, checkpoint"]
     svc --> engine["Engine:<br/>graph execution"]
@@ -477,7 +446,7 @@ flowchart TB
 No import cycles. Tool caches live in `.venv/.cache/`, so the root stays clean.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Runtime
         py[Python 3.12+] --- aio[asyncio]
         typer[typer] --- rich[rich]
@@ -517,7 +486,7 @@ flowchart TB
 **What a profile holds**
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Profile["agents/NAME.toml"]
         p1["binary + base args: how to start the ACP server"]
         p2["display name, login hint, version: as reported"]
@@ -547,7 +516,7 @@ flowchart LR
 **Effort levels, end to end**
 
 ```mermaid
-flowchart LR
+flowchart TB
     reported["The agent's effort setting<br/>(session config, category thought_level)"] -->|"agents add"| lv["Levels in the profile"]
     lv --> cfgA{"config:<br/>agents.NAME.efforts?"}
     cfgA -->|set| over["Replaced<br/>source: config"]
@@ -568,11 +537,12 @@ Probing is slow, so results are cached. Config is applied at read time, so confi
 edits apply without a refresh.
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 125, "actorMargin": 25}}}%%
 sequenceDiagram
     autonumber
     actor U as User
     participant CLI as openagent agents
-    participant D as DiscoveryService
+    participant D as Discovery
     participant S as Store (agents table)
     participant A as ACP adapter + profile
     participant X as Agent's ACP server
@@ -588,7 +558,7 @@ sequenceDiagram
         A-->>D: AgentInfo, or None if not installed
         D->>S: upsert cache row
     end
-    D->>D: overlay config: models, efforts
+    D->>D: add config
     D-->>CLI: AgentStatus list
     CLI-->>U: table + notes (handshake failed, version drift)
 ```
@@ -601,7 +571,7 @@ stateDiagram-v2
     Handshake --> Ready: initialize answered (version, loadSession)
     Handshake --> HandshakeFailed: no ACP answer
     Ready --> [*]
-    HandshakeFailed --> [*]: shown with the reason; login problems surface at session/new
+    HandshakeFailed --> [*]: shown with the reason
     NotInstalled --> [*]
 ```
 
@@ -640,18 +610,14 @@ classDiagram
 A stream always ends with exactly one terminal event and yields nothing after it.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Started
-    Started --> SessionKnown: session event, agent id checkpointed at once
-    Started --> Error: spawn failed
-    SessionKnown --> Working
-    Working --> Working: text, the agent wrote to you
-    Working --> Working: tool_call, e.g. Read src/main.py
-    Working --> Working: permission_denied, policy refused a tool
-    Working --> Done: done, result and token usage
-    Working --> Error: error, failure or cancellation
-    Done --> [*]
-    Error --> [*]
+flowchart TB
+    start(["Started"]) -->|"session event"| known["Session known<br/>the agent's id is saved at once"]
+    start -->|"could not start"| err
+    known --> work["Working<br/>text, tool_call and permission_denied events,<br/>any number of times"]
+    work -->|"done"| done(["Done<br/>result and token usage"]):::good
+    work -->|"error"| err(["Error<br/>failure or cancellation"]):::bad
+    classDef good fill:#166534,stroke:#4ade80,color:#ffffff
+    classDef bad fill:#9f1239,stroke:#fda4af,color:#ffffff
 ```
 
 ### 3.7 Driving an agent process
@@ -783,6 +749,7 @@ compaction and named sessions are in [HARNESS.md](HARNESS.md#memory).
 ### 3.10 Single-node runs: `openagent exec`
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 125, "actorMargin": 25}}}%%
 sequenceDiagram
     autonumber
     actor U as User
@@ -791,15 +758,15 @@ sequenceDiagram
     participant D as Discovery
     participant S as Store
     participant F as RunFolder
-    participant A as ACP adapter
-    participant P as agent's ACP server
+    participant A as Adapter
+    participant P as Agent
 
     U->>CLI: openagent exec NAME "task" -m MODEL
-    CLI->>X: ExecRequest (defaults from config)
-    X->>D: ready agent? model and effort valid?
+    CLI->>X: request + defaults
+    X->>D: agent ready? model valid?
     X->>A: start_session or resume
     X->>F: create runs/RUN_ID/
-    X->>S: insert run + session + node_run (one transaction)
+    X->>S: insert the run (one transaction)
     X->>A: prompt(handle, text)
     A->>P: start, handshake, session/prompt
     loop every update
@@ -811,7 +778,7 @@ sequenceDiagram
     end
     X->>S: finish node_run, session, run
     X->>F: artifacts/main/result.md
-    CLI-->>U: answer on stdout, summary on stderr, exit code
+    CLI-->>U: answer, summary, exit code
 ```
 
 **How a turn ends**
@@ -868,20 +835,19 @@ flowchart TB
 **Run lifecycle**
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Running: openagent run
-    Running --> Waiting: human node, no terminal (exit 3)
-    Running --> Succeeded: end reached (exit 0)
-    Running --> Failed: node or loop failed (exit 1)
-    Running --> Cancelled: Ctrl+C or openagent cancel (exit 130)
-    Waiting --> Running: openagent resume
-    Cancelled --> Running: openagent resume
-    Failed --> Running: openagent resume, after a fix
-    Succeeded --> Merged: openagent merge
-    Succeeded --> Discarded: openagent discard
-    Failed --> Discarded: openagent discard
-    Merged --> [*]
-    Discarded --> [*]
+flowchart LR
+    run(["openagent run"]) --> r["Running"]
+    r -->|"end reached"| ok["Succeeded<br/>exit 0"]:::good
+    r -->|"human node, no terminal"| w["Waiting<br/>exit 3"]:::ask
+    r -->|"node or loop failed"| f["Failed<br/>exit 1"]:::bad
+    r -->|"Ctrl+C or cancel"| c["Cancelled<br/>exit 130"]:::bad
+    w --> again(["openagent resume:<br/>running again"])
+    f --> again
+    c --> again
+    ok --> fin(["openagent merge<br/>or openagent discard"])
+    classDef good fill:#166534,stroke:#4ade80,color:#ffffff
+    classDef ask fill:#92400e,stroke:#fcd34d,color:#ffffff
+    classDef bad fill:#9f1239,stroke:#fda4af,color:#ffffff
 ```
 
 **Parallel branches and joins**
@@ -945,14 +911,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    rules((Enforced in workspace/git.py))
-    rules --> r1["Refuses git reset --hard, everywhere"]
-    rules --> r2["Refuses checkout and switch"]
-    rules --> r3["Refuses push"]
-    rules --> r4["Merges only via openagent merge"]
-    rules --> r5["Deletes branches only via openagent discard"]
-    rules --> r6["cwd is a required argument of every git call"]
-    rules --> r7["A per-repository file lock serializes git operations"]
+    rules["<b>Enforced in workspace/git.py</b><br/>refuses git reset --hard, everywhere<br/>refuses checkout and switch<br/>refuses push<br/>merges only via openagent merge<br/>deletes branches only via openagent discard<br/>cwd is a required argument of every git call<br/>a per-repository file lock serializes git operations"]
 ```
 
 ### 3.13 Data model and storage
@@ -1142,6 +1101,7 @@ flowchart TB
 ```
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 125, "actorMargin": 25}}}%%
 sequenceDiagram
     actor U as You
     participant CLI as openagent
@@ -1160,7 +1120,7 @@ sequenceDiagram
     else grace elapsed
         A->>P: SIGKILL
     end
-    E->>E: running nodes back to the queue, state saved
+    E->>E: requeue, save state
     CLI-->>U: cancelled, how to resume, exit 130
 ```
 
@@ -1218,6 +1178,7 @@ comes back, what may run, and what is saved. Each agent still runs its own model
 calls, native tools and private history.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"git0": "#334155", "gitBranchLabel0": "#ffffff", "cScale0": "#1d4ed8", "cScaleLabel0": "#ffffff", "cScale1": "#15803d", "cScaleLabel1": "#ffffff", "cScale2": "#7e22ce", "cScaleLabel2": "#ffffff", "cScale3": "#b45309", "cScaleLabel3": "#ffffff", "cScale4": "#be123c", "cScaleLabel4": "#ffffff", "cScale5": "#0f766e", "cScaleLabel5": "#ffffff", "cScale6": "#4338ca", "cScaleLabel6": "#ffffff", "cScale7": "#475569", "cScaleLabel7": "#ffffff"}}}%%
 mindmap
   root((Harness))
     Context
@@ -1268,9 +1229,13 @@ Modes, keys and slash commands are in [COMMANDS.md](COMMANDS.md#chat).
 
 ## Topic 4: Version 1 Deliverable
 
+What was promised, what was done and how each point was checked is listed in
+[V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md).
+
 ### 4.1 What v1.0 delivers
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"git0": "#334155", "gitBranchLabel0": "#ffffff", "cScale0": "#1d4ed8", "cScaleLabel0": "#ffffff", "cScale1": "#15803d", "cScaleLabel1": "#ffffff", "cScale2": "#7e22ce", "cScaleLabel2": "#ffffff", "cScale3": "#b45309", "cScaleLabel3": "#ffffff", "cScale4": "#be123c", "cScaleLabel4": "#ffffff", "cScale5": "#0f766e", "cScaleLabel5": "#ffffff", "cScale6": "#4338ca", "cScaleLabel6": "#ffffff", "cScale7": "#475569", "cScaleLabel7": "#ffffff"}}}%%
 mindmap
   root((openagent v1.0))
     Agents
@@ -1310,26 +1275,19 @@ mindmap
 ### 4.2 How it got there
 
 ```mermaid
-timeline
-    title openagent milestones, all built
-    v0.1 : Discovery, agents and models
-         : Single-node exec with continuable sessions
-    v0.2 : Agent profiles, nothing hardcoded
-         : Linear workflows in worktrees
-    v0.3 : Conditions and loops
-         : Shell nodes, structured outputs
-         : Resume
-    v0.4 : Parallel branches and joins
-         : Human nodes, escalation
-         : Named sessions across nodes
-    v0.5 : ACP adapter
-    v0.6 : watch, runs, show, logs, graph
-         : merge, discard
-    v1.0 : Workflow library, stable YAML spec
-         : ACP only, agents added by you
+flowchart TB
+    a["<b>v0.1</b> discovery, agents and models,<br/>single-node exec with continuable sessions"] --> b["<b>v0.2</b> agent profiles, nothing hardcoded,<br/>linear workflows in worktrees"]
+    b --> c["<b>v0.3</b> conditions and loops, shell nodes,<br/>structured outputs, resume"]
+    c --> d["<b>v0.4</b> parallel branches and joins, human nodes,<br/>escalation, named sessions across nodes"]
+    d --> e["<b>v0.5</b> ACP adapter"]
+    e --> f["<b>v0.6</b> watch, runs, show, logs, graph,<br/>merge, discard"]
+    f --> g["<b>v1.0</b> workflow library, stable YAML spec,<br/>ACP only, agents added by you, chat,<br/>memory kept by openagent"]:::now
+    classDef now fill:#166534,stroke:#4ade80,color:#ffffff
 ```
 
 ### 4.3 Verified against real agents
+
+Green was run with a real agent; blue is covered by tests.
 
 ```mermaid
 flowchart LR
@@ -1345,8 +1303,8 @@ flowchart LR
     subgraph E2E["Workflow runs on a real repository"]
         w["plan, build, test loop, parallel reviews in lanes,<br/>join, summary, merge, discard, Ctrl+C + resume"]:::done
     end
-    classDef done fill:#d8f0dc,stroke:#2e7d32,color:#1b3d1f
-    classDef tested fill:#dbe9f7,stroke:#1f5fa8,color:#123a66
+    classDef done fill:#166534,stroke:#4ade80,color:#ffffff
+    classDef tested fill:#1e40af,stroke:#93c5fd,color:#ffffff
 ```
 
 ### 4.4 Nothing hardcoded: where everything lives
@@ -1373,14 +1331,21 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    lim((Known limitations))
-    lim --> l1["Agents without ACP need an ACP bridge,<br/>and a bridge can lag behind its CLI (models, versions)"]
-    lim --> l6["An agent that neither has modes nor asks before using tools<br/>cannot be held to read or edit; agents add warns"]
-    lim --> l2["Only with memory = agent: some agents keep sessions per directory,<br/>so continuing from a different directory may not find them"]
-    lim --> l3["Human nodes need a terminal; without one the run waits<br/>and openagent resume asks again"]
-    lim --> l4["watch is a live table (rich), not a full-screen TUI"]
-    lim --> l5["Models and effort levels are a snapshot from agents add;<br/>re-run it with --force after the agent updates.<br/>Models seen only in past runs are not offered; add them in config"]
-    lim --> l7["A rejection comment reaches a node only if its task<br/>includes it, as feature-build does"]
+    subgraph ag["Agents"]
+        direction TB
+        l1["An agent without ACP needs an ACP bridge,<br/>and a bridge can lag behind its CLI"]
+        l6["An agent that neither has modes nor asks before using tools<br/>cannot be held to read or edit; agents add warns"]
+        l5["Models and effort levels are a snapshot from agents add;<br/>re-run it with --force after the agent updates.<br/>Models seen only in past runs are not offered; add them in config"]
+        l1 ~~~ l6 ~~~ l5
+    end
+    subgraph wf["Workflows and sessions"]
+        direction TB
+        l7["A rejection comment reaches a node only if its task<br/>includes it, as feature-build does"]
+        l3["Human nodes need a terminal; without one the run waits<br/>and openagent resume asks again"]
+        l2["Only with memory = agent: some agents keep sessions per directory,<br/>so continuing from a different directory may not find them"]
+        l4["watch is a live table, not a full-screen view"]
+        l7 ~~~ l3 ~~~ l2 ~~~ l4
+    end
 ```
 
 ### 4.6 Risks
@@ -1394,12 +1359,12 @@ quadrantChart
     quadrant-2 Plan for it
     quadrant-3 Accept
     quadrant-4 Mitigate cheaply
-    Agent or bridge changes: [0.8, 0.5]
-    Loops burn quota: [0.6, 0.6]
-    Agent ignores output format: [0.5, 0.4]
-    Model list unavailable: [0.6, 0.2]
-    Lane merge conflicts: [0.4, 0.4]
-    Terms of use misuse: [0.1, 0.9]
+    Agent or bridge changes: [0.78, 0.62]
+    Loops burn quota: [0.65, 0.8]
+    Agent ignores output format: [0.68, 0.36]
+    Model list unavailable: [0.75, 0.15]
+    Lane merge conflicts: [0.3, 0.3]
+    Terms of use misuse: [0.2, 0.8]
 ```
 
 ```mermaid

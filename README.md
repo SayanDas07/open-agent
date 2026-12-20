@@ -10,8 +10,8 @@ use, and each describes itself.
 
 **Documentation: [src/docs/README.md](src/docs/README.md)**, with the
 [work process](src/docs/WORK-PROCESS.md), [workflows](src/docs/WORKFLOWS.md),
-[commands](src/docs/COMMANDS.md), [harness](src/docs/HARNESS.md) and
-[design](src/docs/DESIGN.md).
+[commands](src/docs/COMMANDS.md), [harness](src/docs/HARNESS.md),
+[design](src/docs/DESIGN.md) and [V1.0 deliverables](src/docs/V1.0-DELIVERABLES.md).
 
 ## Requirements
 
