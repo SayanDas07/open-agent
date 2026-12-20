@@ -144,7 +144,7 @@ mindmap
     Nothing hardcoded
       No built-in agents: you add the ones you use
       ACP agents describe themselves; the profile is written for you
-      Live discovery first, then profile, then your config
+      Profile from what the agent reports, your config on top
       Tunables live in defaults.toml
     Orchestrator in the middle
       Agents are interchangeable workers
@@ -152,15 +152,15 @@ mindmap
       No agent-specific code in engine or UI
     Safe by default
       Worktree and branch per run
-      Read-only unless a node needs more
+      exec is read-only by default, nodes edit only their worktree
       Every loop has a max
       Never reset hard, never push, never auto-merge
     Inspectable
       Every event logged
       Raw agent output kept
-      Every node committed and checkpointed
+      Progress saved at every node, file changes committed
     Resumable
-      Agent session ids saved before work starts
+      Conversation history kept by openagent
       Resume after Ctrl+C, crash, failure or a waiting question
     Real checks beat opinions
       Branch on shell exit codes, not on an AI saying it works
@@ -227,11 +227,11 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    cmd["openagent run feature-build 'add OAuth login' -i planner=a -i builder=b -i reviewer=a"] --> validate["Validate graph, inputs, agents, models, efforts, logins"]
+    cmd["openagent run feature-build 'add OAuth login' -i planner=a -i builder=b -i reviewer=a"] --> validate["Validate graph, inputs, agents, models, efforts"]
     validate --> wt["Create worktree on branch openagent/RUN_ID from HEAD"]
     wt --> exec["Execute the graph: agents, shell checks, human gates"]
     exec --> live["Live events per node, or openagent watch from another terminal"]
-    exec --> logs["events.jsonl, raw output, artifacts, one commit per node"]
+    exec --> logs["events.jsonl, raw output, artifacts, a commit per node that changed files"]
     exec --> summary["Summary: status, branch, diff stat, next command"]
     summary --> decide{You decide}
     decide -->|openagent merge| merged["Merged into the branch you started from"]
@@ -249,6 +249,7 @@ mindmap
       type: agent, shell or human
       produces: files it must create
       output_schema: JSON it must return
+      verify: commands that must pass afterwards
     Who
       agent: any agent you added, or chosen per run by an input
       model: any the agent offers
@@ -256,6 +257,7 @@ mindmap
     How safely
       permissions: read, edit, full
       escalate: ask you when a tool is refused
+      tools: extra file tools
       timeout and retries
     Memory
       session name: share a conversation across nodes
@@ -272,8 +274,8 @@ mindmap
 flowchart LR
     goal((Goal)) --> q1["Repeatable<br/>same YAML, same steps"]
     goal --> q2["Inspectable<br/>every event and artifact on disk"]
-    goal --> q3["Safe<br/>your folder and branch never touched"]
-    goal --> q4["Resumable<br/>Ctrl+C or crash loses nothing"]
+    goal --> q3["Safe<br/>a workflow run never touches<br/>your folder or branch"]
+    goal --> q4["Resumable<br/>finished nodes are kept<br/>after Ctrl+C or a crash"]
     goal --> q5["Agent-neutral<br/>add any ACP agent with one command"]
     goal --> q6["Configurable<br/>every tunable has a shipped default you can override"]
 ```
@@ -289,10 +291,10 @@ agent sits behind the same adapter contract.
 
 ```mermaid
 flowchart TB
-    cli["<b>CLI and chat</b><br/>agents, models, exec, run, resume, cancel, watch, runs,<br/>show, logs, workflows, validate, graph, init, merge, discard"]:::ui
-    engine["<b>Workflow engine</b><br/>parse YAML, validate the graph, schedule nodes,<br/>evaluate edges and loops, checkpoint"]:::core
-    harness["<b>Harness</b><br/>agent turns with limits and retries, memory and compaction,<br/>shell nodes, human questions, structured outputs, event log"]:::core
-    ws["<b>Workspace</b><br/>worktree per run, lanes,<br/>commit per node, merge, discard"]:::core
+    cli["<b>CLI and chat</b><br/>human questions, live output, and the commands<br/>agents, models, exec, run, resume, cancel, watch, runs,<br/>show, logs, workflows, validate, graph, init, merge, discard"]:::ui
+    engine["<b>Workflow engine</b><br/>parse YAML, validate the graph, schedule nodes,<br/>shell nodes, structured outputs,<br/>edges and loops, checkpoint"]:::core
+    harness["<b>Harness</b><br/>agent turns with limits and retries, permissions,<br/>memory and compaction, event log"]:::core
+    ws["<b>Workspace</b><br/>worktree per run, lanes,<br/>commits, merge, discard"]:::core
     disc["<b>Agents</b><br/>agents add, PATH lookup,<br/>ACP handshake, cache, config overlay"]:::core
     adapter["<b>One ACP adapter</b><br/>configured by the profiles you add:<br/>native ACP agents, or agents through a bridge"]:::edge
     os[("<b>Your machine</b><br/>agent CLIs, git,<br/>SQLite state.db, run folders")]:::os
@@ -302,6 +304,8 @@ flowchart TB
     cli --> disc
     engine --> harness
     engine --> ws
+    engine --> disc
+    harness --> disc
     harness --> adapter
     disc --> adapter
     adapter -->|"JSON-RPC over stdin and stdout"| os
@@ -420,30 +424,32 @@ root/
 
 ```mermaid
 flowchart TB
-    cli[cli] --> engine[engine]
-    cli --> harness[harness]
-    cli --> discovery[discovery]
+    cli[cli] --> tui[tui]
     cli --> ui[ui]
-    cli --> tui[tui]
-    tui --> engine
-    tui --> harness
     tui --> ui
+    tui --> engine[engine]
+    tui --> harness[harness]
     ui --> engine
+    ui --> harness
     engine --> harness
     engine --> workspace[workspace]
-    engine --> discovery
+    engine --> discovery[discovery]
+    engine --> store[store]
     harness --> discovery
-    harness --> store[store]
+    harness --> store
     harness --> adapters[adapters]
     discovery --> store
     discovery --> adapters
     adapters --> config[config]
     config --> utils[utils]
     store --> base["adapters.base: types and contract only"]
+    config --> base
     adapters --> base
 ```
 
-No import cycles. Tool caches live in `.venv/.cache/`, so the root stays clean.
+These are the main imports. `cli` also creates the objects of every package, and any
+package may use `config`, `utils` and the types in `adapters.base`. No module imports
+itself through others. Tool caches live in `.venv/.cache/`, so the root stays clean.
 
 ```mermaid
 flowchart TB
@@ -463,7 +469,7 @@ flowchart TB
     end
 ```
 
-ACP is spoken directly (JSON-RPC over stdio, about 300 lines), so no SDK is needed.
+ACP is spoken directly (JSON-RPC over stdio, about 1,000 lines), so no SDK is needed.
 
 ### 3.4 Where agent knowledge comes from
 
@@ -597,7 +603,7 @@ classDiagram
         JSON-RPC 2.0 over stdio
         session/new or session/load
         model, effort, mode as session settings
-        answers permission requests by tool kind
+        answers permission requests by level or by asking you
     }
     class JsonRpcConnection {
         requests, notifications
@@ -613,7 +619,7 @@ A stream always ends with exactly one terminal event and yields nothing after it
 flowchart TB
     start(["Started"]) -->|"session event"| known["Session known<br/>the agent's id is saved at once"]
     start -->|"could not start"| err
-    known --> work["Working<br/>text, tool_call and permission_denied events,<br/>any number of times"]
+    known --> work["Working<br/>text, tool_call, permission_denied<br/>and context events, any number of times"]
     work -->|"done"| done(["Done<br/>result and token usage"]):::good
     work -->|"error"| err(["Error<br/>failure or cancellation"]):::bad
     classDef good fill:#166534,stroke:#4ade80,color:#ffffff
@@ -634,7 +640,7 @@ sequenceDiagram
     alt new session
         M->>A: session/new {cwd}
         A-->>M: sessionId + settings (models, modes, effort)
-    else continue
+    else continue, only with memory = agent
         M->>A: session/load {sessionId}
         A-->>M: history replayed as updates (ignored), then result
     end
@@ -643,7 +649,7 @@ sequenceDiagram
     loop while working
         A-->>M: session/update: message chunks, tool calls
         A->>M: session/request_permission {tool kind}
-        M-->>A: allow or reject, by the permission level's allowed kinds
+        M-->>A: allow or reject, by the permission level or your answer
     end
     A-->>M: stopReason + usage
 ```
@@ -695,7 +701,7 @@ flowchart LR
     end
     subgraph Profile["What the profile sets per level"]
         m["mode: one of the agent's own modes<br/>(chosen when the agent was added)"]
-        k["allow_kinds: tool kinds approved when the agent asks<br/>read: read, search, think<br/>edit: + edit, delete, move<br/>full: everything"]
+        k["allow_kinds: tool kinds approved when the agent asks<br/>read: read, search, think<br/>edit: + edit (delete, move and commands ask you)<br/>full: everything"]
         x["args and env: optional extras for the server"]
     end
     R --> m
@@ -708,21 +714,27 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    req[Agent wants a tool] --> mode{"Allowed by the<br/>session mode?"}
-    mode -->|"no"| none["The agent does not run it"]
-    mode -->|"agent asks"| kind{"Tool kind in the level's<br/>allow_kinds?"}
-    kind -->|yes| allow[allow_once]
-    kind -->|no| reject["reject_once<br/>permission_denied event"]
+    req[Agent wants a tool] --> mode{"What does its<br/>session mode say?"}
+    mode -->|"forbidden"| none["The agent does not run it"]
+    mode -->|"allowed"| runs["It runs; openagent only sees it"]
+    mode -->|"agent asks"| conf{"Kind listed in harness.confirm<br/>for this level?"}
+    conf -->|yes| you{"You are asked<br/>(nobody there = no)"}
+    you -->|yes| allow["Allowed, once"]
+    you -->|no| reject["Refused<br/>permission_denied event"]
+    conf -->|no| kind{"Kind in the level's<br/>allow_kinds?"}
+    kind -->|no| reject
+    kind -->|yes| allow2["Allowed, once"]
     reject --> esc{"node.escalate?"}
-    esc -->|yes| ask["You are asked: re-run with the next level?"]
+    esc -->|yes| ask["When the node ends, you are asked:<br/>run it again with the next level?"]
     esc -->|no| keep[Node result stands]
 ```
 
-An agent that neither has modes nor asks before using tools cannot be held to
-`read` or `edit`; `agents add` warns about that. Which tool kinds you are asked about at each level
-is set in `[harness.confirm]` (see [HARNESS.md](HARNESS.md#permissions)). `exec` and the
-chat work directly in the folder you start them in; `exec` defaults to `read` for that
-reason. Workflow nodes default to `edit`, inside the run's worktree.
+openagent decides only about what an agent asks. An agent that runs tools without asking
+is limited by its own session mode alone, so `read` may still let it run commands;
+`agents add` warns when an agent has no modes. The table of levels and kinds is in
+[HARNESS.md](HARNESS.md#permissions). `exec` and the chat work directly in the folder you
+start them in; `exec` defaults to `read` for that reason. Workflow nodes default to
+`edit`, inside the run's worktree.
 
 ### 3.9 Sessions
 
@@ -764,9 +776,10 @@ sequenceDiagram
     U->>CLI: openagent exec NAME "task" -m MODEL
     CLI->>X: request + defaults
     X->>D: agent ready? model valid?
-    X->>A: start_session or resume
+    X->>A: start_session (resume only with memory = agent)
     X->>F: create runs/RUN_ID/
     X->>S: insert the run (one transaction)
+    X->>X: add the history, if continuing a run
     X->>A: prompt(handle, text)
     A->>P: start, handshake, session/prompt
     loop every update
@@ -821,14 +834,15 @@ flowchart TB
     s([Run starts or resumes]) --> ready[Queue: activated nodes]
     ready --> pick["Start queued nodes, up to max_parallel;<br/>one activation of a node at a time"]
     pick --> done[A node finishes]
-    done --> commit["Commit its lane's changes;<br/>record the commit on the node run"]
+    done --> commit["Commit its lane's changes, if any;<br/>record the commit on the node run"]
     commit --> edges[Fire edges]
     edges --> cp[Checkpoint state to SQLite]
     cp --> more{"Anything queued<br/>or running?"}
     more -->|yes| ready
-    more -->|no| fin{"end reached?"}
+    more -->|no| hum{"A human node<br/>still waiting?"}
+    hum -->|yes| wait([waiting])
+    hum -->|no| fin{"end reached?"}
     fin -->|yes| ok([succeeded])
-    fin -->|"no, human waiting"| wait([waiting])
     fin -->|no| bad([failed: no edge led anywhere])
 ```
 
@@ -844,7 +858,11 @@ flowchart LR
     w --> again(["openagent resume:<br/>running again"])
     f --> again
     c --> again
-    ok --> fin(["openagent merge<br/>or openagent discard"])
+    ok --> fin(["openagent merge"])
+    ok --> dis(["openagent discard"])
+    w --> dis
+    f --> dis
+    c --> dis
     classDef good fill:#166534,stroke:#4ade80,color:#ffffff
     classDef ask fill:#92400e,stroke:#fcd34d,color:#ffffff
     classDef bad fill:#9f1239,stroke:#fda4af,color:#ffffff
@@ -911,7 +929,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    rules["<b>Enforced in workspace/git.py</b><br/>refuses git reset --hard, everywhere<br/>refuses checkout and switch<br/>refuses push<br/>merges only via openagent merge<br/>deletes branches only via openagent discard<br/>cwd is a required argument of every git call<br/>a per-repository file lock serializes git operations"]
+    rules["<b>Enforced in workspace/git.py</b><br/>refuses git reset --hard, everywhere<br/>refuses checkout and switch<br/>refuses push<br/>merges into your branch only via openagent merge<br/>deletes branches only via openagent discard<br/>cwd is a required argument of every git call<br/>a per-repository file lock serializes git operations"]
 ```
 
 ### 3.13 Data model and storage
@@ -940,7 +958,7 @@ erDiagram
     }
     RUNS {
         text id PK "e.g. 20261220-060503-859a70"
-        text kind "exec or workflow"
+        text kind "workflow, or exec (also for a chat)"
         text input_json
         text status "running waiting succeeded failed cancelled"
         text workflow "name"
@@ -951,6 +969,7 @@ erDiagram
         int pid "orchestrator while running"
         text state_json "engine snapshot for resume"
         text error
+        int prompt_count "and reported_tokens, reported_usd"
         text merged_at "and discarded_at"
     }
     SESSIONS {
@@ -958,7 +977,7 @@ erDiagram
         text run_id FK
         text name "unique per run"
         text agent
-        text agent_session_id "the agent's own id"
+        text agent_session_id "the agent's latest own id"
         text history_summary "openagent's summary of compacted turns"
         int context_window "as the agent reported it"
     }
@@ -993,7 +1012,7 @@ flowchart LR
     db((state.db)) --> s1["STRICT tables, foreign keys on"]
     db --> s2["WAL journal; busy timeout from config"]
     db --> s3["Migrations via PRAGMA user_version,<br/>one transaction each; newer schema refused"]
-    db --> s4["state_json: queue, waiting, failed, arrivals,<br/>loop counts, rounds, results, lanes"]
+    db --> s4["state_json: queue, waiting, failed, arrivals,<br/>loop counts, rounds, results, lanes,<br/>node starts, active time"]
 ```
 
 **Files on disk**
@@ -1004,8 +1023,8 @@ flowchart LR
     data --> locks["locks/ per-repository git locks"]
     data --> runs["runs/RUN_ID/"]
     runs --> ev["events.jsonl"]
-    runs --> raw["raw/NODE-rROUND-aATTEMPT.log"]
-    runs --> art["artifacts/NODE/rROUND-aATTEMPT/<br/>result.md, stdout.txt, produced files"]
+    runs --> raw["raw/ one log of raw messages per agent prompt"]
+    runs --> art["artifacts/NODE/ per round and attempt<br/>result.md, stdout.txt, produced files"]
     runs --> wt["worktree/ the run branch"]
     runs --> lanes["lanes/NODE/ parallel branches"]
     cfg["~/.config/openagent/"] --> toml["config.toml"]
@@ -1055,7 +1074,7 @@ flowchart LR
     subgraph Threats
         t1[Value parsed as a flag]
         t2[Planted binary in cwd]
-        t3[Agent damages your repo]
+        t3[Agent damages your branch]
         t4[Parent session token leaks]
         t5[Other users read prompts]
         t6[Template or condition injection]
@@ -1065,7 +1084,7 @@ flowchart LR
         t10[Dangerous git command]
     end
     subgraph Mitigations
-        m1["--flag=value templates + identifier checks"]
+        m1["Prompts, models and efforts are sent inside<br/>JSON-RPC messages, after identifier checks"]
         m2[Absolute PATH entries only]
         m3["Worktree per run + permission levels"]
         m4["Profile env.drop"]
@@ -1073,7 +1092,7 @@ flowchart LR
         m6["Sandboxed Jinja2 + simpleeval"]
         m7["Mandatory loop max + timeouts"]
         m8["Whole-tree SIGTERM then SIGKILL"]
-        m9["Only login state and method kept"]
+        m9["openagent keeps no login data"]
         m10["Guarded git wrapper refuses it"]
     end
     t1 --> m1
@@ -1094,8 +1113,8 @@ flowchart LR
 flowchart TB
     err{How did it end?}
     err -->|"succeeded"| ok["exit 0"]
-    err -->|"agent or node failed, loop limit, merge conflict"| f["exit 1"]
-    err -->|"bad flag, config, profile, workflow, agent, model, effort"| ue["one-line message, exit 2"]
+    err -->|"agent or node failed, loop limit, lane conflict"| f["exit 1"]
+    err -->|"bad flag, config, profile, workflow, agent, model, effort,<br/>or a refused merge, resume or discard"| ue["one-line message, exit 2"]
     err -->|"waiting for your answer"| w["exit 3"]
     err -->|Ctrl+C| c["exit 130"]
 ```
@@ -1114,7 +1133,7 @@ sequenceDiagram
     CLI->>E: set stop
     CLI-->>U: cancelling (Ctrl+C again to force)
     E->>A: cancel every running node
-    A->>P: SIGTERM to the tree (ACP agents get session/cancel first)
+    A->>P: session/cancel, then SIGTERM to the tree
     alt exits within the kill grace
         P-->>A: exited
     else grace elapsed
@@ -1140,36 +1159,31 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    subgraph Unit["Unit"]
-        u1[Profiles: schema, overrides, templates]
-        u2[ACP option reading: config options and the older fields]
-        u3[JSON-RPC error details]
-        u4[Workflow schema, graph checks, templates, conditions, outputs]
+    subgraph unit["tests/unit_tests: one part alone"]
+        u1["Workflow files, profiles, settings, inputs"]
+        u2["ACP adapter, memory, database, git workspaces, processes"]
     end
-    subgraph Integration["Integration: real processes, no quota"]
-        i2["Fake ACP server<br/>handshake, updates, permission requests,<br/>load, cancel, older fields"]
-        i3[Real git in temporary repositories]
-        i4[Process-tree kill]
+    subgraph flow["tests/flow_test: whole user flows"]
+        f1["Adding agents, exec, the chat, terminal commands"]
+        f2["Workflow runs: loops, retries, parallel lanes, human nodes, resume"]
     end
-    subgraph EngineT["Engine: scripted agents that edit files"]
-        e1["linear, loops, limits, retries, failure edges"]
-        e2["structured outputs, parallel lanes, join conflicts"]
-        e3["human wait and resume, escalation, cancel and resume"]
+    subgraph reg["tests/regression_test: must never break again"]
+        r1["Fixed bugs"]
+        r2["Safety rules: git, permissions, limits, recovery"]
     end
-    subgraph CLI_T["CLI: typer CliRunner"]
-        c1["every command, exit codes 0 1 2 3"]
+    subgraph fakes["tests/: shared test doubles"]
+        k1["Fake agent, and a fake ACP server in its own process"]
     end
-    subgraph Manual["Real agents"]
-        m1["Real agents, native and through bridges:<br/>agents add, exec, continue, workflows, merge, discard, Ctrl+C + resume"]
-    end
-    Unit --> Integration --> EngineT --> CLI_T --> Manual
+    fakes --> unit & flow & reg
 ```
+
+Tests use real git repositories and real processes, but never a real agent, so they cost
+no quota. What was also run with real agents is in [4.3](#43-verified-against-real-agents).
 
 ```mermaid
 flowchart LR
-    change([Every change]) --> g1["ruff check src tests"] --> g2["ruff format --check src tests"] --> g3["mypy (strict)"] --> g4["pytest --cov<br/>every test, coverage report"] --> ok([Mergeable])
+    change([Every change]) --> g1["ruff check src tests"] --> g2["ruff format --check src tests"] --> g3["mypy (strict)"] --> g4["pytest --cov<br/>every test, coverage report"] --> ok([Ready to commit])
 ```
-
 
 ### 3.19 Harness controls
 
@@ -1197,10 +1211,10 @@ mindmap
     Verification
       verify commands after an agent node
     Safety
-      Permission levels with per-level questions
+      Permission levels, and questions per level
       Workflow steps work in run worktrees
     State
-      Checkpoints before and after every attempt
+      Checkpoints when a node starts and after it finishes
       Delegation through separate nodes and lanes
 ```
 
@@ -1216,8 +1230,7 @@ the shell.
 flowchart TB
     input([A line you type]) --> kind{Starts with}
     kind -->|"!"| shell["Shell command in the chat's folder<br/>Esc stops it, Ctrl+B backgrounds it"]
-    kind -->|"/ (openagent's)"| cmd[openagent command]
-    kind -->|"/ (the agent's own)"| pass[Passed to the agent as a prompt]
+    kind -->|"/"| cmd["openagent command<br/>unknown ones are an error, never sent to the agent"]
     kind -->|anything else| prompt["Prompt to the current agent,<br/>in the current mode"]
     prompt --> turn["One agent turn through the harness:<br/>live text, tool calls, questions"]
     turn --> rec[("Recorded as one run:<br/>a node run per prompt")]
@@ -1242,7 +1255,7 @@ mindmap
       No built-in agents, no agent-specific code
       agents add: any ACP agent describes itself
       Agents without ACP through an ACP bridge
-      agents remove, agents add --force to refresh
+      agents remove, and agents add --force to refresh
     Workflows
       YAML spec version 1
       Agents, models, efforts chosen per run by inputs
@@ -1269,7 +1282,7 @@ mindmap
     Delivery
       pip install -r requirements.txt
       Library of four workflows
-      Design, work process, workflow, harness and command docs
+      Design, work process, workflow, harness, command and deliverables docs
 ```
 
 ### 4.2 How it got there
@@ -1287,24 +1300,37 @@ flowchart TB
 
 ### 4.3 Verified against real agents
 
-Green was run with a real agent; blue is covered by tests.
+Green was run with a real agent; blue is covered only by tests with a fake agent; red
+failed with a real agent.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Native["An agent with its own ACP server"]
+        direction TB
         n1["agents add from its command alone:<br/>name, version, models, modes"]:::done
-        n2["exec, continue via session/load,<br/>permission requests answered by kind"]:::done
+        n2["exec, and a second exec that<br/>remembers the first"]:::done
+        n1 ~~~ n2
     end
     subgraph Bridged["Agents through ACP bridges"]
-        b1["agents add from the bridge command:<br/>models and modes reported"]:::done
-        b2["exec through a bridge"]:::done
-        b3["A bridge that lags its CLI:<br/>the agent's real error is shown"]:::tested
+        direction TB
+        b1["agents add from the bridge command,<br/>two different bridges"]:::done
+        b2["exec and a workflow node<br/>through the first bridge"]:::done
+        b3["exec through the second bridge:<br/>it offered models the account could not use"]:::bad
+        b4["Advice when a bridge<br/>or agent is out of date"]:::tested
+        b1 ~~~ b2 ~~~ b3 ~~~ b4
     end
     subgraph E2E["Workflow runs on a real repository"]
-        w["plan, build, test loop, parallel reviews in lanes,<br/>join, summary, merge, discard, Ctrl+C + resume"]:::done
+        direction TB
+        w1["tests fail, the agent fixes the code,<br/>the loop runs the tests again"]:::done
+        w2["two different agents review in parallel,<br/>a third node joins the findings"]:::done
+        w3["plan, code, validate with one agent,<br/>resume after a failure"]:::done
+        w4["a validator sends the code back"]:::tested
+        w5["sessions shared by nodes,<br/>compaction, escalation"]:::tested
+        w1 ~~~ w2 ~~~ w3 ~~~ w4 ~~~ w5
     end
     classDef done fill:#166534,stroke:#4ade80,color:#ffffff
     classDef tested fill:#1e40af,stroke:#93c5fd,color:#ffffff
+    classDef bad fill:#9f1239,stroke:#fda4af,color:#ffffff
 ```
 
 ### 4.4 Nothing hardcoded: where everything lives
@@ -1314,7 +1340,7 @@ flowchart LR
     subgraph Data["Data, not code"]
         p["~/.config/openagent/agents/*.toml, written by agents add<br/>server command, modes per level, tool kinds,<br/>model and effort snapshot, env"]
         d["config/defaults.toml<br/>timeouts, grace, permission defaults,<br/>parallelism, shell, retries, branch prefix,<br/>commit identity, locks, SQLite, watch,<br/>ACP tool kinds per level"]
-        w["workflows/*.yaml<br/>roles; agents chosen per run"]
+        w["workflows/*.yaml<br/>roles, agents chosen per run"]
     end
     subgraph Code["What Python code still contains"]
         k4["ACP's standard method and field names"]
@@ -1334,8 +1360,8 @@ flowchart TB
     subgraph ag["Agents"]
         direction TB
         l1["An agent without ACP needs an ACP bridge,<br/>and a bridge can lag behind its CLI"]
-        l6["An agent that neither has modes nor asks before using tools<br/>cannot be held to read or edit; agents add warns"]
-        l5["Models and effort levels are a snapshot from agents add;<br/>re-run it with --force after the agent updates.<br/>Models seen only in past runs are not offered; add them in config"]
+        l6["An agent that runs tools without asking is limited only<br/>by its own session mode, so read may still run commands"]
+        l5["Models and effort levels are a snapshot from agents add;<br/>re-run it with --force after the agent updates.<br/>openagent cannot tell whether your account may use a model"]
         l1 ~~~ l6 ~~~ l5
     end
     subgraph wf["Workflows and sessions"]
@@ -1370,7 +1396,7 @@ quadrantChart
 ```mermaid
 flowchart LR
     k1[Agents or bridges change] --> m1["agents add --force rewrites the profile;<br/>agents warns on version drift; errors are shown in full"]
-    k2[An agent reports no models] --> m2["Any name passed through;<br/>add models in config"]
+    k2[An agent reports no models] --> m2["Any model name is accepted and the agent decides;<br/>or list them in config"]
     k3[Loops burn subscription quota] --> m3["Mandatory max, per-node usage,<br/>timeouts from config"]
     k4[Agents ignore structured output] --> m4["Ask again with the problems listed,<br/>prefer shell nodes for hard checks"]
     k5[Parallel lanes conflict] --> m5["Merge aborted, run fails with the detail,<br/>both branches kept"]

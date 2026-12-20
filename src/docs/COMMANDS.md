@@ -129,16 +129,16 @@ a prompt, or with `-`, the prompt is read from stdin.
 `openagent` without a command, or `openagent chat [AGENT]`, opens the chat. Options:
 `--mode plan|manual|auto` and `--cwd`, `-C PATH`.
 
-openagent has no model of its own. A prompt goes to the current agent.
+openagent has no model of its own. A prompt goes to the current agent. An agent's own slash
+commands are not available here.
 
 ```mermaid
 flowchart TB
     line([What you type]) --> k{"Starts with"}
     k -->|"!"| sh["Shell command, in the chat's folder"]
-    k -->|"/"| c{"Whose command?"}
-    c -->|openagent's| own["openagent runs it"]
-    c -->|the agent's| ag["Sent to the agent"]
-    c -->|nobody's| un["unknown command"]
+    k -->|"/"| c{"In the list below?"}
+    c -->|yes| own["openagent runs it"]
+    c -->|no| un["unknown command,<br/>nothing is sent"]
     k -->|anything else| p["Prompt to the agent"]
 ```
 
@@ -159,7 +159,8 @@ stateDiagram-v2
 | AUTO | Do everything without asking |
 
 When MANUAL asks, press `y` to allow once, `a` to allow that kind for this chat, `n` or Esc
-to refuse. It can only ask about what the agent asks openagent; see
+to refuse. PLAN and MANUAL can only decide about what the agent asks openagent. An agent that
+runs tools without asking is limited by its own session mode alone; see
 [HARNESS.md](HARNESS.md#permissions). The chat has no worktree: the agent works in the folder
 you started it in.
 
@@ -167,7 +168,7 @@ you started it in.
 
 | Command | Does |
 |---|---|
-| `/help` | Commands and keys, and the agent's own commands |
+| `/help` | Commands and keys |
 | `/agents` | List your agents |
 | `/agent NAME` | Switch agent; starts a new conversation |
 | `/model` | List the models of every agent, grouped by agent |

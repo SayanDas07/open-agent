@@ -100,6 +100,8 @@ flowchart TB
 
 - Summarised turns stay in the database; they are just no longer sent.
 - `/compact` in the chat summarises the whole history before the next prompt.
+- An agent's own slash commands are not used: with a fresh session every time, they would
+  arrive as plain text after the history.
 - A summary is one extra agent call, and it counts towards the limits.
 
 ### Who keeps the memory
@@ -109,6 +111,7 @@ flowchart TB
 | Who remembers between prompts | openagent | The agent's own session |
 | Agent session | Fresh for every prompt | Continued with `session/load` |
 | Compaction | openagent, at `history_share` of the window | The agent, or a rollover with `autocompact` |
+| `/compact` in the chat | openagent summarises the history | The agent's own compaction if it has one, else a rollover |
 | Continue with another agent | Yes, with `exec` | No |
 | Agent must support reloading sessions | No | Yes |
 | openagent records every turn | Yes | Yes |
@@ -197,7 +200,8 @@ The kind (read, edit, execute and so on) is a label the agent puts on each reque
 
 openagent can only decide about what the agent asks. An agent that uses tools without
 asking is limited only by its own session mode, so map each level to the right mode when
-you add it (`--read-mode`, `--edit-mode`, `--full-mode`). For MANUAL, choose the agent's
+you add it (`--read-mode`, `--edit-mode`, `--full-mode`). Even then, some agents still run
+commands in their read mode without asking. For MANUAL, choose the agent's
 mode that asks before commands. `openagent agents add` warns when an agent has no modes.
 
 Commands run as normal programs with your user's access. A worktree keeps changes on

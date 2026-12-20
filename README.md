@@ -76,9 +76,8 @@ Type a prompt for the agent, `/help` for commands, `!command` for the shell.
 | Ctrl+C / Ctrl+D | Clear the input (twice quits) / quit |
 
 Commands: `/agents /agent /model /mode /new /clear /usage /compact /memory
-/autocompact /workflows /run /runs /resume /jobs /kill /exit`, plus the agent's own
-slash commands. For MANUAL to ask before commands, give the agent's own asking mode as
-`--edit-mode` when you add it.
+/autocompact /workflows /run /runs /resume /jobs /kill /help /exit`. For MANUAL to ask
+before commands, give the agent's own asking mode as `--edit-mode` when you add it.
 
 ### Memory: openagent is the source of truth
 
@@ -93,7 +92,8 @@ shows the history's size. Because the history is openagent's, a conversation can
 continue with a different agent, and agents that cannot reload sessions work too.
 
 `memory = "agent"` (or `/memory agent` in the chat) lets the agent keep its own
-session instead, as its native app does; openagent still records every turn.
+session instead, as its native app does; openagent still records every turn. Only then
+does `/compact` use the agent's own compaction, if it has one.
 
 ## Usage
 
