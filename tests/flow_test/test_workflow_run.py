@@ -172,6 +172,24 @@ async def test_structured_output_that_never_matches_fails(env: Env) -> None:
     assert "output did not match output_schema" in (outcome.error or "")
 
 
+@pytest.mark.parametrize(("written", "status"), [("plan.md", "succeeded"), ("x.md", "failed")])
+async def test_a_node_must_create_the_files_it_produces(
+    env: Env, written: str, status: str
+) -> None:
+    text = """
+version: 1
+name: files
+nodes:
+  work: {type: agent, agent: alpha, task: write it, produces: [plan.md]}
+edges:
+  - {from: start, to: work}
+  - {from: work, to: end}
+"""
+    outcome = await env.run(env.service(FakeAdapter("alpha", script=writes(written))), text)
+    assert outcome.status == status
+    assert status == "succeeded" or "plan.md" in (outcome.error or "")
+
+
 # --- parallel branches -------------------------------------------------------------
 
 

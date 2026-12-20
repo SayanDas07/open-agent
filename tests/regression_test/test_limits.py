@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,7 +17,9 @@ from src.adapters.base import (
     ToolCallEvent,
     Usage,
 )
+from src.adapters.profile import Profile
 from src.store.store import Store
+from tests.acp_helpers import FakeServer, adapter, collect, opts
 from tests.engine_helpers import LINEAR, LOOP, REVIEW, Env, Human, builds_on, writes
 from tests.exec_helpers import request, service
 from tests.fakes import FakeAdapter
@@ -139,3 +142,52 @@ async def test_zero_budgets_mean_no_limit(store: Store, tmp_path: Path) -> None:
     adapter = FakeAdapter("alpha", script=lambda *_: [event])
     result = await service(adapter, store, tmp_path, "").execute(request(tmp_path))
     assert result.status == "succeeded"
+
+
+def announced_then_started(commands: list[str]) -> list[dict[str, Any]]:
+    """Tool calls as some agents send them: a blank announcement, then the real input."""
+    ids = [f"t{i}" for i in range(len(commands))]
+    blank: dict[str, Any] = {"kind": "execute", "title": "shell", "rawInput": {"cwd": "/w"}}
+    return [
+        {"update": {"sessionUpdate": "tool_call", "toolCallId": i, "status": "pending", **blank}}
+        for i in ids
+    ] + [
+        {
+            "update": {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": i,
+                "status": "in_progress",
+                "title": command,
+                "rawInput": {"command": command, "cwd": "/w"},
+            }
+        }
+        for i, command in zip(ids, commands, strict=True)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("commands", "status"),
+    [([f"cat file{i}" for i in range(6)], "succeeded"), (["ls"] * 6, "failed")],
+)
+async def test_only_the_real_input_of_a_tool_call_counts_as_a_repeat(
+    profiles: dict[str, Profile],
+    server: FakeServer,
+    store: Store,
+    tmp_path: Path,
+    commands: list[str],
+    status: str,
+) -> None:
+    server.configure(script=announced_then_started(commands))
+    acp = adapter(profiles, server)
+    result = await service(acp, store, tmp_path, "").execute(request(tmp_path, agent="acpfake"))
+    assert result.status == status, result.error
+    assert status == "succeeded" or "repeated identical" in (result.error or "")
+
+
+async def test_a_tool_call_that_never_starts_is_still_reported(
+    profiles: dict[str, Profile], server: FakeServer, tmp_path: Path
+) -> None:
+    server.configure(script=announced_then_started(["ls"])[:1])
+    acp = adapter(profiles, server)
+    events = await collect(acp, await acp.start_session(opts(tmp_path)))
+    assert ToolCallEvent("shell", {"cwd": "/w"}) in events

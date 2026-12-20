@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.adapters.base import (
+    AgentAdapter,
     PermissionLevel,
 )
 from src.config.settings import parse_settings
@@ -36,9 +37,9 @@ def service_for(adapter: FakeAdapter, store: Store, tmp_path: Path) -> ExecServi
     )
 
 
-def service(adapter: FakeAdapter, store: Store, root: Path, config: str) -> ExecService:
+def service(adapter: AgentAdapter, store: Store, root: Path, config: str) -> ExecService:
     settings = parse_settings("[harness]\n" + config, "test")
-    registry = {"alpha": adapter}
+    registry = {adapter.id: adapter}
     return ExecService(
         registry,
         DiscoveryService(registry, store, settings),

@@ -124,6 +124,8 @@ class _Turn:
     tool_ids: set[str] = field(default_factory=set)
     tool_kinds: dict[str, str] = field(default_factory=dict)
     """Kind of each tool call, from its notifications: permission requests may omit it."""
+    pending_tools: dict[str, ToolCallEvent] = field(default_factory=dict)
+    """Calls announced but not started: some agents send the input only when they start."""
     denied: int = 0
     loading: bool = False
     cancel_requested: bool = False
@@ -139,6 +141,25 @@ class _Turn:
             self.message_length = 0
             if chunk.strip():
                 self.events.put_nowait(TextEvent(chunk))
+
+    def start_tool(self, tool_id: str, details: Mapping[str, Any]) -> None:
+        """Report a pending tool call, with the title and input known by now."""
+        call = self.pending_tools.pop(tool_id, None)
+        if call is None:
+            return
+        self.flush()
+        title, detail = details.get("title"), details.get("rawInput")
+        self.events.put_nowait(
+            ToolCallEvent(
+                str(title) if title else call.title, call.detail if detail is None else detail
+            )
+        )
+
+    def finish(self) -> None:
+        """Report what is still held back when the turn ends."""
+        for tool_id in list(self.pending_tools):
+            self.start_tool(tool_id, {})
+        self.flush()
 
 
 class AcpAdapter(AgentAdapter):
@@ -294,6 +315,7 @@ class AcpAdapter(AgentAdapter):
             raw_tool = params.get("toolCall")
             tool: dict[str, Any] = raw_tool if isinstance(raw_tool, dict) else {}
             options = [o for o in params.get("options") or [] if isinstance(o, dict)]
+            turn.start_tool(str(tool.get("toolCallId")), tool)
             if turn.cancel_requested:
                 return {"outcome": {"outcome": "cancelled"}}
             reported = tool.get("kind")
@@ -360,9 +382,12 @@ class AcpAdapter(AgentAdapter):
                 if update.get("toolCallId") is not None and tool_id in turn.tool_ids:
                     return
                 turn.tool_ids.add(tool_id)
-                turn.flush()
                 title = str(update.get("title") or update.get("kind") or "tool")
-                turn.events.put_nowait(ToolCallEvent(title, update.get("rawInput")))
+                turn.pending_tools[tool_id] = ToolCallEvent(title, update.get("rawInput"))
+                if update.get("status") != "pending":
+                    turn.start_tool(tool_id, {})
+            elif kind == "tool_call_update" and update.get("status") not in (None, "pending"):
+                turn.start_tool(str(update.get("toolCallId")), update)
 
         conn = JsonRpcConnection(proc, on_request, on_notification, on_raw)
         turn.conn = conn
@@ -498,10 +523,10 @@ class AcpAdapter(AgentAdapter):
                 "session/prompt",
                 {"sessionId": session_id, "prompt": [{"type": "text", "text": text}]},
             )
-            turn.flush()
+            turn.finish()
             put(self._terminal(response, turn))
         except AcpError as error:
-            turn.flush()
+            turn.finish()
             put(
                 ErrorEvent(
                     self._advice.annotate(f"the agent reported an error: {error}", self._ref),
@@ -516,7 +541,7 @@ class AcpAdapter(AgentAdapter):
                 )
             )
         except ConnectionLostError:
-            turn.flush()
+            turn.finish()
             code = turn.proc.returncode if turn.proc else None
             exit_ = ProcessExit(code, None, turn.cancel_requested, None, conn.stderr_tail.strip())
             put(
