@@ -1,169 +1,253 @@
 # openagent
 
-A Linux CLI that runs the coding agents you add as workers inside graph-based
-workflows you design: plan with one agent, build with another, loop on your tests,
-review, and merge only when you say so.
+openagent is a Linux command-line tool that makes your coding agents work together. You
+describe a job as a workflow, for example "one agent plans, a second writes the code, a
+third validates it", and openagent runs the steps, passes the results along, repeats what
+failed, and leaves the finished work on its own git branch for you to merge.
 
-**Status: v1.0.** openagent speaks one standard protocol, the Agent Client Protocol
-(ACP). It contains no agent-specific code and ships no agents: you add the ones you
-use, and each describes itself.
+**Version 1.0.0** | [All documentation](src/docs/README.md)
 
-**Documentation: [src/docs/README.md](src/docs/README.md)**, with the
-[work process](src/docs/WORK-PROCESS.md), [workflows](src/docs/WORKFLOWS.md),
-[commands](src/docs/COMMANDS.md), [harness](src/docs/HARNESS.md),
-[design](src/docs/DESIGN.md) and [V1.0 deliverables](src/docs/V1.0-DELIVERABLES.md).
+- [The problem](#the-problem)
+- [The goal](#the-goal)
+- [Design at a glance](#design-at-a-glance)
+- [Technologies and packages](#technologies-and-packages)
+- [How to use it](#how-to-use-it)
+- [Configuration](#configuration)
+- [Development](#development)
 
-## Requirements
+## The problem
 
-- Linux
-- Python 3.12+
-- git 2.40+
-- At least one coding agent with an ACP server (or an ACP bridge for it), logged in
+Coding agents are good at single tasks, but each one works alone:
 
-## Install
+- **You are the messenger.** To let one agent plan and another build, you copy the plan,
+  the code changes and the review comments between them by hand.
+- **Nobody runs the loop.** When tests fail or a review finds issues, you have to notice it,
+  go back to the right agent and explain what went wrong, every round.
+- **"Done" is only a claim.** An agent can say that all tests pass when they do not.
+- **Your code is at risk.** Agents usually change files directly in your working folder.
+- **The history is scattered.** Each agent keeps its own session. If it stops halfway, or you
+  want another agent to continue, you start explaining again.
+
+## The goal
+
+One command runs the whole job, with the right agent for each step. You stay in control of
+what is merged.
+
+```mermaid
+flowchart LR
+    you([You]) -->|"one command"| plan["Agent A<br/>plans"]:::agent
+    plan --> code["Agent B<br/>writes the code"]:::agent
+    code --> check["Agent C<br/>validates it"]:::agent
+    check -->|"issues found"| code
+    check -->|"passed"| branch["Finished work<br/>on its own branch"]:::done
+    branch --> merge([You merge or discard])
+    classDef agent fill:#6b21a8,stroke:#d8b4fe,color:#ffffff
+    classDef done fill:#166534,stroke:#4ade80,color:#ffffff
+```
+
+| Problem | What openagent does |
+|---|---|
+| You carry results between agents | Each step receives the output of the earlier steps |
+| Nobody runs the loop | Workflows loop on failed tests or rejected reviews, always with a maximum |
+| "Done" is only a claim | Steps can run your real tests and continue on the exit code |
+| Your code is at risk | Every workflow run works on its own branch, in its own folder. openagent never merges or pushes by itself |
+| The history is scattered | openagent keeps the history and saves progress, so a stopped run can be resumed |
+| Every agent is different | All agents are driven through one open standard, the Agent Client Protocol (ACP) |
+
+openagent has no AI model of its own and ships no agents. You add the agents you already use
+and choose the agent, model and effort for each step.
+
+## Design at a glance
+
+```mermaid
+flowchart TB
+    you([You]) --> cli["<b>Terminal commands and chat</b>"]:::ui
+    cli --> harness["<b>Harness</b><br/>history, limits, permissions, retries"]:::core
+    cli --> engine["<b>Workflow engine</b><br/>runs the steps, conditions and loops,<br/>saves progress"]:::core
+    engine --> harness
+    engine --> ws["<b>Workspace</b><br/>a git branch and folder for each run"]:::core
+    harness --> adapter["<b>ACP adapter</b><br/>one way to talk to every agent"]:::edge
+    harness --> db[("Local database<br/>and logs")]:::os
+    adapter --> agents(["Your coding agents"]):::os
+    ws --> repo[("Your git repository")]:::os
+    classDef ui fill:#1e40af,stroke:#93c5fd,color:#ffffff
+    classDef core fill:#166534,stroke:#4ade80,color:#ffffff
+    classDef edge fill:#6b21a8,stroke:#d8b4fe,color:#ffffff
+    classDef os fill:#334155,stroke:#cbd5e1,color:#ffffff
+```
+
+1. You start a workflow, a YAML file that lists the steps and what follows what.
+2. The engine creates a branch for the run and starts the first step.
+3. For an agent step, the harness builds the prompt, starts the agent, and watches its
+   limits and permissions. Other steps run a shell command or ask you a question.
+4. File changes are committed on the run's branch, the progress is saved, and the conditions
+   decide the next step.
+5. When the run has finished, you look at the branch and merge or discard it.
+
+Everything runs on your machine as one program. There is no server and no account for
+openagent; your agents use their own logins.
+
+**For the full architecture, see [DESIGN.md](src/docs/DESIGN.md).**
+
+## Technologies and packages
+
+**Needed on your machine**
+
+| Technology | Version | Used for |
+|---|---|---|
+| Linux | any current distribution | The only supported platform |
+| Python | 3.12 or newer | openagent itself |
+| git | 2.40 or newer | Branches, worktrees, commits and merges |
+| A coding agent | one with an ACP server, or an ACP bridge for it | The actual coding |
+
+**Python packages**
+
+| Package | Version | Used for |
+|---|---|---|
+| typer | 0.29.5 | Terminal commands |
+| rich | 15.0.0 | Tables and colours in the terminal |
+| textual | 8.2.8 | The full-screen chat |
+| pydantic | 2.14.4 | Checking workflows, profiles and settings |
+| PyYAML | 6.0.5 | Reading workflow files |
+| Jinja2 | 3.1.6 | Templates in tasks and commands, sandboxed |
+| simpleeval | 1.0.8 | Evaluating conditions safely |
+| tomli-w | 1.2.0 | Writing agent profiles |
+| platformdirs | 4.16.0 | Finding the config and data folders |
+| psutil | 7.2.2 | Stopping an agent with all its child processes |
+| filelock | 4.7.0 | One git operation at a time per repository |
+
+SQLite (the local database), asyncio and the TOML reader come with Python. ACP is spoken
+directly, as JSON-RPC over stdin and stdout, without an extra package.
+
+**For development**
+
+| Package | Version | Used for |
+|---|---|---|
+| pytest | 9.2.0 | Tests |
+| pytest-asyncio | 1.5.0 | Tests of async code |
+| pytest-cov | 7.1.0 | Test coverage |
+| ruff | 0.17.8 | Linting and formatting |
+| mypy | 2.5.0 | Type checking |
+| types-psutil | 7.2.2.20261217 | Type information for mypy |
+| types-PyYAML | 6.0.12.20261217 | Type information for mypy |
+
+These are the versions installed by [requirements.txt](requirements.txt), which also pins
+the packages they depend on.
+
+## How to use it
+
+### 1. Install
+
+In the openagent folder:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt   # pinned dependencies + openagent itself (editable)
-openagent --help
+pip install -r requirements.txt
+openagent --version
 ```
 
-`requirements.txt` pins every package to an exact version. Version ranges live in
-`pyproject.toml`. To update a package, run `pip install -U <name>`, then copy the
-new pins from `pip freeze --exclude-editable` into `requirements.txt`.
+Run `. .venv/bin/activate` again in every new terminal.
 
-## Add your agents
+### 2. Add your agents
 
-openagent starts with no agents. Add each one with the command that starts its ACP
-server:
+Give each agent a name of your choice and the command that starts its ACP server. The agent
+must be installed and logged in.
 
 ```bash
 openagent agents add my-agent -- my-agent-cli acp
-openagent agents add other    -- npx -y some-agent-acp-bridge   # an agent without ACP, via a bridge
+openagent agents add other -- npx -y some-agent-acp-bridge   # an agent without ACP, through a bridge
 
-openagent agents                      # status, version, models, effort levels
-openagent agents remove other
+openagent agents                 # your agents, and whether they are ready
+openagent models my-agent        # its models and effort levels
 ```
 
-openagent connects once and writes `~/.config/openagent/agents/<name>.toml` from what
-the agent reports: name, version, login hint, models, modes and effort levels. If
-the agent offers session modes, you choose which one each permission level uses
-(`--read-mode`, `--edit-mode`, `--full-mode`, or a prompt in the terminal). Re-run
-with `--force` after the agent updates. `--file x.toml` imports a profile instead,
-e.g. one written on another machine.
+### 3. Launch openagent
 
-When an agent or its bridge is too old, for example the bridge needs a newer
-agent CLI or speaks an older ACP version, openagent says so. The message names the
-agent (as it reported itself, plus the name you gave it), names the part the error
-says must be newer, and lists the steps: update that part, update the ACP server
-command you added, then run `openagent agents add NAME --force -- COMMAND`. Which
-error wordings count is set in `[updates]` in the config.
+Go to the project you want to work on, then choose one of three ways:
 
-## Chat
-
-```bash
-openagent                 # opens the chat with your default agent (or: openagent chat NAME)
-```
-
-Type a prompt for the agent, `/help` for commands, `!command` for the shell.
-
-| Key | Does |
+| You want | Command |
 |---|---|
-| Esc | Stop the agent (or the shell command); refuse an open question |
-| Shift+Tab | Cycle the mode: PLAN (look only) -> MANUAL (asks before commands) -> AUTO (never asks) |
-| Ctrl+B | Run the typed `!command` in the background, or background the running one |
-| Ctrl+C / Ctrl+D | Clear the input (twice quits) / quit |
+| Several steps, with checks and loops | `openagent run WORKFLOW` |
+| To talk with an agent | `openagent` |
+| One question or one small task | `openagent exec AGENT "PROMPT"` |
 
-Commands: `/agents /agent /model /mode /new /clear /usage /compact /memory
-/autocompact /workflows /run /runs /resume /jobs /kill /help /exit`. For MANUAL to ask
-before commands, give the agent's own asking mode as `--edit-mode` when you add it.
+Only `run` works on a separate branch. The chat and `exec` work directly in your folder:
+`exec` is read-only by default, and the chat starts in MANUAL mode.
 
-### Memory: openagent is the source of truth
+### 4. Run your first workflow
 
-By default (`[harness] memory = "openagent"`) openagent keeps each conversation's
-memory itself. Every prompt goes to a fresh agent session, carrying a summary of
-older turns and the recent turns in full. The agent still does the work with all
-its own tools; it just does not need to remember anything between prompts. When
-the history would fill more than `history_share` (30%) of the window the agent
-reports, openagent has the agent summarise the older turns in a separate read-only
-session (or keeps excerpts if that fails). `/compact` does that now, `/usage`
-shows the history's size. Because the history is openagent's, a conversation can
-continue with a different agent, and agents that cannot reload sessions work too.
-
-`memory = "agent"` (or `/memory agent` in the chat) lets the agent keep its own
-session instead, as its native app does; openagent still records every turn. Only then
-does `/compact` use the agent's own compaction, if it has one.
-
-## Usage
+Commit your work first, because a run starts from your last commit. This workflow runs your
+tests and lets an agent fix the code until they pass:
 
 ```bash
-openagent models my-agent             # its models and effort levels
+openagent run fix-tests -i agent=my-agent -i test_command="pytest -q"
+```
 
-# one prompt on one agent, with a saved session (read-only by default)
-openagent exec my-agent "Summarize what this repo does"
-openagent exec my-agent --continue-session <run-id>:main "Now list the risks"
+This one plans, builds, tests and reviews a feature, then asks for your approval:
 
-# workflows: each run gets its own branch and worktree of your repository
-openagent workflows                   # the library, plus your own
+```bash
 openagent run feature-build "add OAuth login" \
     -i planner=my-agent -i builder=other -i reviewer=my-agent -i test_command="pytest -q"
-openagent watch <run-id>              # live view from another terminal
-openagent resume <run-id>             # after Ctrl+C, a failure, or a waiting question
-openagent merge <run-id>              # only when you decide; or: openagent discard <run-id>
-
-openagent init my-flow --from fix-tests   # copy a template to ~/.config/openagent/workflows
-openagent graph my-flow --mermaid         # draw it
-openagent runs / show <run-id> / logs <run-id>
 ```
 
-Exit codes: `0` succeeded, `1` failed, `2` usage error, `3` waiting for your answer,
-`130` cancelled.
+At the end openagent prints the run id and the branch. Use the run id in place of `RUN`:
 
-### Safety
+```bash
+openagent show RUN               # what happened in each step
+openagent merge RUN              # take the result into your branch
+openagent discard RUN            # or delete the run's branch; the logs stay
+```
 
-Workflow agents work in a git worktree on the branch `openagent/<run-id>`; your folder
-and branch are not touched. `exec` and the chat work directly in the folder you start
-them in: `exec` is read-only by default, the chat asks before commands. openagent never runs `git reset --hard`, `push`, `checkout`
-or `switch`, never merges on its own, and deletes branches only on `openagent discard`.
+### Basic commands
+
+| Command | Does |
+|---|---|
+| `openagent` | Open the chat |
+| `openagent agents` | List your agents |
+| `openagent workflows` | List the workflows you can run |
+| `openagent init my-flow --from fix-tests` | Copy a workflow, to make your own |
+| `openagent run WORKFLOW` | Run a workflow |
+| `openagent watch RUN` | Follow a run live from another terminal |
+| `openagent resume RUN` | Continue a run that stopped, failed or waits for you |
+| `openagent runs` | List earlier runs |
+| `openagent merge RUN` / `discard RUN` | Keep or throw away the result |
+
+In the chat, type `/help` for its commands, press Shift+Tab to switch between PLAN, MANUAL
+and AUTO, and press Esc to stop the agent.
+
+**For every command, option and key, see [COMMANDS.md](src/docs/COMMANDS.md).** To write
+your own workflow, see [WORKFLOWS.md](src/docs/WORKFLOWS.md). For a step-by-step guide, see
+[WORK-PROCESS.md](src/docs/WORK-PROCESS.md).
 
 ## Configuration
 
 | What | Where |
 |---|---|
-| Settings (every tunable) | `~/.config/openagent/config.toml`, over the shipped `src/config/defaults.toml` |
-| Your agents | `~/.config/openagent/agents/<id>.toml`, written by `openagent agents add` |
-| Your workflows | `~/.config/openagent/workflows/*.yaml`, before `src/workflows/` |
-| State, runs, worktrees | `~/.local/share/openagent/` |
+| Your settings | `~/.config/openagent/config.toml`; the defaults are in `src/config/defaults.toml` |
+| Your agents | `~/.config/openagent/agents/` |
+| Your workflows | `~/.config/openagent/workflows/` |
+| Database, logs and run folders | `~/.local/share/openagent/` |
 
-`OPENAGENT_CONFIG_DIR` and `OPENAGENT_DATA_DIR` override the two folders.
-
-Library workflows name roles (planner, builder, reviewer, ...), and you choose which
-agent plays each role with `-i`, so no workflow names an agent either. Extra models
-for an agent can go in config:
-
-```toml
-# ~/.config/openagent/config.toml
-[[agents.my-agent.models]]
-id = "big-model-2"
-efforts = ["high"]
-```
+The limits, permissions and history settings are explained in
+[HARNESS.md](src/docs/HARNESS.md).
 
 ## Development
 
 ```bash
-# with .venv activated
 ruff check src tests
 ruff format --check src tests
 mypy
 pytest --cov                    # everything
 pytest tests/unit_tests         # one part tested alone
-pytest tests/flow_test          # whole user flows: runs, exec, CLI, chat, adding agents
+pytest tests/flow_test          # whole user flows
 pytest tests/regression_test    # fixed bugs and rules that must never break
 ```
 
-The version number is set in `src/version.py`; the package and `openagent --version` read
-it from there.
-
-Code lives directly in `src/` (import package `src`), docs in `src/docs/`, tests in
-`tests/`. Test doubles (fake adapter, fake ACP server) live only in `tests/`. Engineering rules for coding agents are in `AGNETS.md`.
+- The code is in `src/`, the documentation in `src/docs/`, the tests in `tests/`.
+- The version number is set in `src/version.py`. For a release, update it at the top of this
+  file too.
+- Version ranges of packages are in `pyproject.toml`, exact versions in `requirements.txt`.
+  To update one, run `pip install -U NAME`, then copy the new versions from
+  `pip freeze --exclude-editable` into `requirements.txt`.
+- Engineering rules for coding agents are in [AGNETS.md](AGNETS.md).
