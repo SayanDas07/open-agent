@@ -1,0 +1,68 @@
+# openagent documentation
+
+openagent is a Linux command-line tool that runs the coding agents you add as workers in
+workflows you design. For example, one agent plans, a second writes the code, and a third
+validates it, looping until it passes. openagent keeps the history, sets the limits and
+isolates the changes; the agents do the work.
+
+## The documents
+
+```mermaid
+flowchart LR
+    wp["WORK-PROCESS<br/>how to use it"] --> wf["WORKFLOWS<br/>write your own"]
+    wp --> cmd["COMMANDS<br/>look things up"]
+    wf --> hs["HARNESS<br/>what controls the agents"]
+    hs --> ds["DESIGN<br/>how it is built"]
+```
+
+| Document | Purpose | Read it when |
+|---|---|---|
+| [WORK-PROCESS.md](WORK-PROCESS.md) | How to use openagent, step by step | You are new. **Start here** |
+| [WORKFLOWS.md](WORKFLOWS.md) | How to write a workflow | You want to build or change one |
+| [COMMANDS.md](COMMANDS.md) | Every command, option and key | You need to look something up |
+| [HARNESS.md](HARNESS.md) | What controls each agent prompt | You want to know or change what an agent gets and may do |
+| [DESIGN.md](DESIGN.md) | The idea, the goal and the architecture | You want to understand or change openagent itself |
+
+## Overview of each document
+
+### [WORK-PROCESS.md](WORK-PROCESS.md)
+
+The whole process from install to merge, in eight steps: install, add agents, choose a
+workflow, run it, follow it, answer questions, resume after a stop, and merge or discard.
+It ends with an example that shows what each agent receives in each round.
+
+### [WORKFLOWS.md](WORKFLOWS.md)
+
+The workflow file: a complete plan, code, validate example, the shipped workflows, the three
+node types (agent, shell, human), passing data between nodes, conditions, loops, parallel
+branches, structured output, and common mistakes.
+
+### [COMMANDS.md](COMMANDS.md)
+
+The reference: terminal commands for agents, workflows and runs, `exec`, the chat with its
+modes, slash commands and keys, background jobs, exit codes, and where files are stored.
+
+### [HARNESS.md](HARNESS.md)
+
+The layer around every prompt: memory and compaction, limits, retries, permissions, checks
+after an agent finishes, what is recorded, and every setting with its default.
+
+### [DESIGN.md](DESIGN.md)
+
+The idea, the goal, the architecture and what version 1 delivers, mostly in diagrams. It has
+the end-to-end flow of a run, the layers, the code layout, agent discovery, the engine, git
+workspaces, the database and the security model.
+
+## Find it quickly
+
+| Question | Answer |
+|---|---|
+| How do I add an agent? | [Work process, step 2](WORK-PROCESS.md#step-2-add-your-agents) |
+| What does a whole workflow look like? | [Workflows, complete example](WORKFLOWS.md#a-complete-example) |
+| What does an agent get in round 2 of a loop? | [Workflows, loops](WORKFLOWS.md#loops) |
+| How do I set model and effort? | [Workflows, choosing](WORKFLOWS.md#choosing-agent-model-and-effort) |
+| Does an agent get the history? | [Harness, memory](HARNESS.md#memory) |
+| What may an agent do? | [Harness, permissions](HARNESS.md#permissions) |
+| My run stopped. What now? | [Work process, step 7](WORK-PROCESS.md#step-7-stop-fix-and-resume) |
+| What happens inside one run? | [Design, end-to-end flow](DESIGN.md#32-end-to-end-flow) |
+| What can I configure? | [Harness, settings](HARNESS.md#settings) and [Commands, files](COMMANDS.md#files-and-environment) |
