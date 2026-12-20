@@ -90,7 +90,8 @@ openagent validate my-flow -i agent=my-agent -i test_command="pytest -q"
 openagent graph my-flow                      # see it
 ```
 
-[WORKFLOWS.md](WORKFLOWS.md) explains the file.
+To write one yourself, follow
+[Create your own, step by step](WORKFLOWS.md#create-your-own-step-by-step).
 
 ## Step 4: Run it
 

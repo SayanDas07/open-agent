@@ -37,7 +37,8 @@ It ends with an example that shows what each agent receives in each round.
 
 ### [WORKFLOWS.md](WORKFLOWS.md)
 
-The workflow file: a complete plan, code, validate example, the shipped workflows, the three
+How to create your own workflow step by step, then the whole file format: a complete plan,
+code, validate example, the shipped workflows, the three
 node types (agent, shell, human), passing data between nodes, conditions, loops, parallel
 branches, structured output, and common mistakes.
 
@@ -72,6 +73,7 @@ decisions that changed it, the idea today, and what comes next.
 | Question | Answer |
 |---|---|
 | How do I add an agent? | [Work process, step 2](WORK-PROCESS.md#step-2-add-your-agents) |
+| How do I create my own workflow? | [Workflows, step by step](WORKFLOWS.md#create-your-own-step-by-step) |
 | What does a whole workflow look like? | [Workflows, complete example](WORKFLOWS.md#a-complete-example) |
 | What does an agent get in round 2 of a loop? | [Workflows, loops](WORKFLOWS.md#loops) |
 | How do I set model and effort? | [Workflows, choosing](WORKFLOWS.md#choosing-agent-model-and-effort) |

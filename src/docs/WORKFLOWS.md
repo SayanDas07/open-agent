@@ -7,6 +7,7 @@ what happens next.
 
 ## Contents
 
+- [Create your own, step by step](#create-your-own-step-by-step)
 - [A complete example](#a-complete-example)
 - [The shipped workflows](#the-shipped-workflows)
 - [File structure](#file-structure)
@@ -20,6 +21,131 @@ what happens next.
 - [Choosing agent, model and effort](#choosing-agent-model-and-effort)
 - [Validation](#validation)
 - [Common mistakes](#common-mistakes)
+
+## Create your own, step by step
+
+You need three things: the **steps** (nodes), **what follows what** (edges), and the
+**values you want to give at the start** (inputs).
+
+```mermaid
+flowchart LR
+    a["1. List the steps<br/>on paper"] --> b["2. Write the file"]
+    b --> c["3. Check it"]
+    c --> d["4. Add checks<br/>and loops"]
+    d --> e["5. Run it"]
+    e -->|improve the tasks| b
+```
+
+**1. List the steps.** Ask for each step: who does it (an agent, a command or you), what does
+it need to know, and what happens if it fails? This guide builds the smallest useful loop: an
+agent writes code, then your tests run, and the agent fixes the code until they pass.
+
+**2. Write the file.** Workflows are in `~/.config/openagent/workflows/`. Create
+`my-flow.yaml` there, with one step first:
+
+```yaml
+version: 1
+name: my-flow
+description: An agent writes code.
+
+inputs:
+  task: string
+  coder: string
+
+nodes:
+  code:
+    type: agent
+    agent: "{{ inputs.coder }}"
+    task: "Do this in the repository: {{ inputs.task }}"
+
+edges:
+  - { from: start, to: code }
+  - { from: code, to: end }
+```
+
+Every workflow begins at `start` and finishes at `end`. `{{ inputs.task }}` is replaced by
+the value you give when you run it.
+
+Instead of an empty file, you can start from a copy of a shipped workflow:
+`openagent init my-flow --from fix-tests`.
+
+**3. Check it.** Nothing is run yet:
+
+```bash
+openagent validate my-flow -i coder=my-agent
+openagent graph my-flow
+```
+
+`validate` names the mistake if there is one. `my-agent` is the name you chose in
+`openagent agents add`.
+
+**4. Add a check and a loop.** Add a `test` step, send failures back to `code`, and tell the
+agent what went wrong:
+
+```yaml
+version: 1
+name: my-flow
+description: An agent writes code until the tests pass.
+
+inputs:
+  task: string
+  coder: string
+  test_command: string
+
+nodes:
+  code:
+    type: agent
+    agent: "{{ inputs.coder }}"
+    task: |
+      Do this in the repository: {{ inputs.task }}
+      {% if test.exit_code %}
+      Your earlier changes are in the files, but the tests fail. Fix the code:
+      {{ test.stdout }}
+      {{ test.stderr }}
+      {% endif %}
+
+  test:
+    type: shell
+    run: "{{ inputs.test_command }}"
+
+edges:
+  - { from: start, to: code }
+  - { from: code, to: test }
+  - { from: test, to: code, when: "test.exit_code != 0", loop: { max: 3, on_max: fail } }
+  - { from: test, to: end, when: "test.exit_code == 0" }
+```
+
+```mermaid
+flowchart LR
+    s((start)) --> code["code<br/>agent"]
+    code --> test[["test<br/>shell"]]
+    test -->|"failed<br/>loop, max 3"| code
+    test -->|passed| e((end))
+```
+
+The two edges that leave `test` cover both results. An edge that goes back always needs a
+`loop` with a `max`.
+
+**5. Run it** in your project, after committing your work:
+
+```bash
+openagent validate my-flow -i coder=my-agent -i test_command="pytest -q"
+openagent run my-flow "add a logout button" -i coder=my-agent -i test_command="pytest -q"
+```
+
+You can also keep the file in your project and give its path:
+`openagent run ./my-flow.yaml ...`.
+
+**Where to go next**
+
+| To add | Use | See |
+|---|---|---|
+| Another agent | A new agent node with its own input | [Choosing agent, model and effort](#choosing-agent-model-and-effort) |
+| A validator whose answer decides | `output_schema` | [Structured output](#structured-output) |
+| Your approval | A `human` node | [Nodes](#nodes) |
+| Steps at the same time | Two edges from one node, and `wait: all` | [Parallel branches](#parallel-branches) |
+
+The next section shows a larger workflow with three agents.
 
 ## A complete example
 

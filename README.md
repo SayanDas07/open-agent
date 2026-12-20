@@ -201,6 +201,60 @@ openagent merge RUN              # take the result into your branch
 openagent discard RUN            # or delete the run's branch; the logs stay
 ```
 
+### 5. Create your own workflow
+
+A workflow is a YAML file in `~/.config/openagent/workflows/`. It has **inputs** (values you
+give at the start), **nodes** (the steps) and **edges** (what follows what). In this one an
+agent writes code and your tests run; while they fail, the agent gets the output and tries
+again, up to three times. Save it as `my-flow.yaml` in that folder:
+
+```yaml
+version: 1
+name: my-flow
+description: An agent writes code until the tests pass.
+
+inputs:
+  task: string
+  coder: string
+  test_command: string
+
+nodes:
+  code:
+    type: agent
+    agent: "{{ inputs.coder }}"
+    task: |
+      Do this in the repository: {{ inputs.task }}
+      {% if test.exit_code %}
+      Your earlier changes are in the files, but the tests fail. Fix the code:
+      {{ test.stdout }}
+      {{ test.stderr }}
+      {% endif %}
+
+  test:
+    type: shell
+    run: "{{ inputs.test_command }}"
+
+edges:
+  - { from: start, to: code }
+  - { from: code, to: test }
+  - { from: test, to: code, when: "test.exit_code != 0", loop: { max: 3, on_max: fail } }
+  - { from: test, to: end, when: "test.exit_code == 0" }
+```
+
+Check it, look at it, then run it in your project:
+
+```bash
+openagent validate my-flow -i coder=my-agent -i test_command="pytest -q"
+openagent graph my-flow
+openagent run my-flow "add a logout button" -i coder=my-agent -i test_command="pytest -q"
+```
+
+To start from a copy of a shipped workflow instead, run
+`openagent init my-flow --from fix-tests`.
+
+**[Create your own, step by step](src/docs/WORKFLOWS.md#create-your-own-step-by-step)**
+explains each part, and how to add more agents, a validator, your approval and parallel steps.
+
 ### Basic commands
 
 | Command | Does |
@@ -218,9 +272,8 @@ openagent discard RUN            # or delete the run's branch; the logs stay
 In the chat, type `/help` for its commands, press Shift+Tab to switch between PLAN, MANUAL
 and AUTO, and press Esc to stop the agent.
 
-**For every command, option and key, see [COMMANDS.md](src/docs/COMMANDS.md).** To write
-your own workflow, see [WORKFLOWS.md](src/docs/WORKFLOWS.md). For a step-by-step guide, see
-[WORK-PROCESS.md](src/docs/WORK-PROCESS.md).
+**For every command, option and key, see [COMMANDS.md](src/docs/COMMANDS.md).** For the
+whole process from setup to merge, see [WORK-PROCESS.md](src/docs/WORK-PROCESS.md).
 
 ## Configuration
 
