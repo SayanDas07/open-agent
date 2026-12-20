@@ -1,0 +1,102 @@
+[project]
+name = "openagent"
+version = "1.0.0"
+description = "Local multi-agent orchestrator: drive installed coding-agent CLIs as workers in graph workflows"
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Environment :: Console",
+]
+dependencies = [
+    "filelock>=4.7.0",
+    "jinja2>=3.1.6",
+    "platformdirs>=4.16.0",
+    "psutil>=7.2.2",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "rich>=15.0.0",
+    "simpleeval>=1.0.8",
+    "textual>=8.2.8",
+    "tomli-w>=1.2.0",
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+openagent = "src.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+exclude = ["src/docs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+# Tool caches live inside the venv so the project root stays clean.
+cache_dir = ".venv/.cache/pytest"
+
+[tool.coverage.run]
+source = ["src"]
+data_file = ".venv/.cache/coverage"
+branch = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+cache-dir = ".venv/.cache/ruff"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "D", "S", "ASYNC", "PT", "RET", "PL"]
+ignore = [
+    "D105",    # magic methods are self-explanatory
+    "D107",    # __init__ is documented on the class
+    "PLR0911", # protocol parsers return early per message shape
+    "PLR0913", # explicit parameters are clearer than option bags here
+    "PLR0917", # CLI commands declare one parameter per flag
+    "PLR2004", # magic values are fine in comparisons of protocol fields
+    "PLR0912", # protocol and event dispatchers are flat match statements
+    "PLR0915", # same: one branch per message kind reads better than helpers
+    "ASYNC109", # timeouts are explicit parameters by design (from config)
+    "ASYNC240", # occasional stat() of a local path does not block meaningfully
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S101", "S108", "S603", "S607", "PLR2004", "PLC0415", "PT018"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+explicit_package_bases = true
+mypy_path = "$MYPY_CONFIG_FILE_DIR"
+warn_unreachable = true
+cache_dir = ".venv/.cache/mypy"
+
+[[tool.mypy.overrides]]
+module = ["simpleeval"]
+ignore_missing_imports = true
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+    "types-psutil>=7.2.2.20261217",
+    "types-pyyaml>=6.0.12.20261217",
+]
