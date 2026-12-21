@@ -16,6 +16,7 @@ flowchart LR
     ds --> v1["V1.0-DELIVERABLES<br/>what V1 contains"]
     ds --> pi["PROGRESSION_IDEA<br/>how the idea grew"]
     wf --> wc["WORKFLOW_CREATOR_PLAN<br/>draw workflows (planned)"]
+    wc --> ms["milestones/<br/>the plan in steps"]
 ```
 
 | Document | Purpose | Read it when |
@@ -28,6 +29,7 @@ flowchart LR
 | [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised and what was done | You want to know what is in this release and how it was checked |
 | [PROGRESSION_IDEA.md](PROGRESSION_IDEA.md) | How the idea grew into version 1.0.0, in diagrams | You want to know why openagent is the way it is |
 | [WORKFLOW_CREATOR_PLAN.md](WORKFLOW_CREATOR_PLAN.md) | The plan for a desktop app to draw workflows (not built yet) | You want to know what comes next |
+| [milestones/workflow_maker_initial_milestones.md](milestones/workflow_maker_initial_milestones.md) | That plan in five milestones, each with its tests | You build or review the workflow maker |
 
 ## Overview of each document
 
@@ -75,6 +77,12 @@ decisions that changed it, the idea today, and what comes next.
 The plan for the next feature: a desktop app (Qt) where you draw a workflow with nodes and
 edges instead of writing YAML. It shows a sketch of the window, how you use it, why Qt, how
 it is built, how saving works, and the build steps.
+
+### [milestones/workflow_maker_initial_milestones.md](milestones/workflow_maker_initial_milestones.md)
+
+The workflow creator plan in five milestones: the workflow model, the canvas, the right
+panel and problems, saving and undo, and the `openagent gui` command. Each has a problem
+statement, a goal, an implementation idea, and its unit, flow and regression tests.
 
 ## Find it quickly
 

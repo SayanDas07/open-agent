@@ -3,7 +3,7 @@
 The plan for a desktop app where you build a workflow by drawing it. Nothing here is built
 yet.
 
-[Workflows](WORKFLOWS.md) | [Design](DESIGN.md)
+[Milestones](milestones/workflow_maker_initial_milestones.md) | [Workflows](WORKFLOWS.md) | [Design](DESIGN.md)
 
 ## 1. The idea
 
@@ -109,8 +109,10 @@ flowchart LR
     classDef done fill:#166534,stroke:#4ade80,color:#ffffff
 ```
 
-Each step ends with passing tests and a commit when you approve it. It is done when you can
-draw plan, code and validate with a loop using only the mouse, save it, and run it.
+Each step is a milestone with its own tests, listed in
+[the milestones](milestones/workflow_maker_initial_milestones.md), and ends with a commit when
+you approve it. It is done when you can draw plan, code and validate with a loop using only
+the mouse, save it, and run it.
 
 ## 8. Later
 
