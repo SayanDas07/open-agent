@@ -15,6 +15,7 @@ flowchart LR
     hs --> ds["DESIGN<br/>how it is built"]
     ds --> v1["V1.0-DELIVERABLES<br/>what V1 contains"]
     ds --> pi["PROGRESSION_IDEA<br/>how the idea grew"]
+    wf --> wc["WORKFLOW_CREATOR_PLAN<br/>draw workflows (planned)"]
 ```
 
 | Document | Purpose | Read it when |
@@ -26,6 +27,7 @@ flowchart LR
 | [DESIGN.md](DESIGN.md) | The idea, the goal and the architecture | You want to understand or change openagent itself |
 | [V1.0-DELIVERABLES.md](V1.0-DELIVERABLES.md) | What version 1 promised and what was done | You want to know what is in this release and how it was checked |
 | [PROGRESSION_IDEA.md](PROGRESSION_IDEA.md) | How the idea grew into version 1.0.0, in diagrams | You want to know why openagent is the way it is |
+| [WORKFLOW_CREATOR_PLAN.md](WORKFLOW_CREATOR_PLAN.md) | The plan for a desktop app to draw workflows (not built yet) | You want to know what comes next |
 
 ## Overview of each document
 
@@ -67,6 +69,12 @@ added, the release check with a real agent, and what is not part of V1.
 
 The story of the idea, mostly in diagrams: the path from the first idea to V1.0.0, the three
 decisions that changed it, the idea today, and what comes next.
+
+### [WORKFLOW_CREATOR_PLAN.md](WORKFLOW_CREATOR_PLAN.md)
+
+The plan for the next feature: a desktop app (Qt) where you draw a workflow with nodes and
+edges instead of writing YAML. It shows a sketch of the window, how you use it, why Qt, how
+it is built, how saving works, and the build steps.
 
 ## Find it quickly
 

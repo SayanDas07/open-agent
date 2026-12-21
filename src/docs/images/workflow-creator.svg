@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="Inter, Segoe UI, Ubuntu, Helvetica, Arial, sans-serif">
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#3a3a4a"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#a1a1b5"/>
+    </marker>
+    <marker id="arrow-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#fbbf24"/>
+    </marker>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- window -->
+  <rect x="0" y="0" width="1100" height="640" rx="10" fill="#1e1e28"/>
+
+  <!-- title bar -->
+  <rect x="0" y="0" width="1100" height="36" rx="10" fill="#2a2a36"/>
+  <rect x="0" y="26" width="1100" height="10" fill="#2a2a36"/>
+  <text x="550" y="23" text-anchor="middle" font-size="13" fill="#d4d4e0">my-flow.yaml * - openagent</text>
+  <circle cx="1078" cy="18" r="7" fill="#45455a"/>
+  <circle cx="1056" cy="18" r="7" fill="#45455a"/>
+  <circle cx="1034" cy="18" r="7" fill="#45455a"/>
+
+  <!-- toolbar -->
+  <rect x="0" y="36" width="1100" height="44" fill="#24242f"/>
+  <line x1="0" y1="80" x2="1100" y2="80" stroke="#33334a"/>
+  <g font-size="12" fill="#d4d4e0">
+    <rect x="12" y="46" width="52" height="26" rx="5" fill="#33334a"/><text x="38" y="63" text-anchor="middle">New</text>
+    <rect x="70" y="46" width="56" height="26" rx="5" fill="#33334a"/><text x="98" y="63" text-anchor="middle">Open</text>
+    <rect x="132" y="46" width="52" height="26" rx="5" fill="#33334a"/><text x="158" y="63" text-anchor="middle">Save</text>
+    <rect x="190" y="46" width="70" height="26" rx="5" fill="#33334a"/><text x="225" y="63" text-anchor="middle">Save as</text>
+    <line x1="274" y1="48" x2="274" y2="70" stroke="#45455a"/>
+    <rect x="288" y="46" width="76" height="26" rx="5" fill="#5b21b6"/><text x="326" y="63" text-anchor="middle" fill="#ffffff">+ Agent</text>
+    <rect x="370" y="46" width="72" height="26" rx="5" fill="#334155"/><text x="406" y="63" text-anchor="middle" fill="#ffffff">+ Shell</text>
+    <rect x="448" y="46" width="78" height="26" rx="5" fill="#92400e"/><text x="487" y="63" text-anchor="middle" fill="#ffffff">+ Human</text>
+    <line x1="540" y1="48" x2="540" y2="70" stroke="#45455a"/>
+    <rect x="554" y="46" width="92" height="26" rx="5" fill="#33334a"/><text x="600" y="63" text-anchor="middle">Auto-layout</text>
+  </g>
+
+  <!-- canvas -->
+  <rect x="0" y="80" width="760" height="440" fill="#181820"/>
+  <rect x="0" y="80" width="760" height="440" fill="url(#dots)"/>
+
+  <!-- edges -->
+  <g fill="none" stroke="#a1a1b5" stroke-width="2">
+    <path d="M78,230 C100,230 105,230 128,230" marker-end="url(#arrow)"/>
+    <path d="M268,230 C290,230 295,230 318,230" marker-end="url(#arrow)"/>
+    <path d="M458,230 C480,230 485,230 508,230" marker-end="url(#arrow)"/>
+    <path d="M648,230 C668,230 672,230 690,230" marker-end="url(#arrow)"/>
+  </g>
+  <!-- loop edge: test back to code -->
+  <path d="M578,268 C578,345 388,345 388,272" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow-loop)"/>
+  <rect x="404" y="322" width="158" height="38" rx="6" fill="#2a2418" stroke="#fbbf24" stroke-width="1"/>
+  <text x="483" y="337" text-anchor="middle" font-size="11" fill="#fde68a">test.exit_code != 0</text>
+  <text x="483" y="352" text-anchor="middle" font-size="11" fill="#fbbf24" font-weight="bold">loop, max 3</text>
+  <!-- condition on the edge to end -->
+  <rect x="604" y="172" width="104" height="22" rx="5" fill="#1f2a22" stroke="#4ade80" stroke-width="1"/>
+  <text x="656" y="187" text-anchor="middle" font-size="10" fill="#bbf7d0">exit_code == 0</text>
+
+  <!-- start and end -->
+  <circle cx="54" cy="230" r="24" fill="#166534" stroke="#4ade80" stroke-width="2" filter="url(#shadow)"/>
+  <text x="54" y="234" text-anchor="middle" font-size="11" fill="#ffffff" font-weight="bold">start</text>
+  <circle cx="716" cy="230" r="24" fill="#166534" stroke="#4ade80" stroke-width="2" filter="url(#shadow)"/>
+  <text x="716" y="234" text-anchor="middle" font-size="11" fill="#ffffff" font-weight="bold">end</text>
+
+  <!-- node: plan (agent) -->
+  <g filter="url(#shadow)">
+    <rect x="130" y="192" width="138" height="76" rx="8" fill="#26263a" stroke="#6b21a8" stroke-width="2"/>
+    <path d="M130,200 a8,8 0 0 1 8,-8 h122 a8,8 0 0 1 8,8 v16 h-138 z" fill="#6b21a8"/>
+  </g>
+  <text x="140" y="209" font-size="11" fill="#ffffff" font-weight="bold">plan</text>
+  <text x="258" y="209" text-anchor="end" font-size="10" fill="#e9d5ff">agent</text>
+  <text x="140" y="236" font-size="11" fill="#d4d4e0">agent: planner</text>
+  <text x="140" y="254" font-size="10" fill="#8f8fa8">Write a plan for...</text>
+  <circle cx="268" cy="230" r="5" fill="#a1a1b5"/>
+
+  <!-- node: code (agent, selected) -->
+  <rect x="314" y="186" width="148" height="88" rx="11" fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="4 3"/>
+  <g filter="url(#shadow)">
+    <rect x="320" y="192" width="138" height="76" rx="8" fill="#26263a" stroke="#6b21a8" stroke-width="2"/>
+    <path d="M320,200 a8,8 0 0 1 8,-8 h122 a8,8 0 0 1 8,8 v16 h-138 z" fill="#6b21a8"/>
+  </g>
+  <text x="330" y="209" font-size="11" fill="#ffffff" font-weight="bold">code</text>
+  <text x="448" y="209" text-anchor="end" font-size="10" fill="#e9d5ff">agent</text>
+  <text x="330" y="236" font-size="11" fill="#d4d4e0">agent: coder</text>
+  <text x="330" y="254" font-size="10" fill="#8f8fa8">Follow the plan...</text>
+  <circle cx="458" cy="230" r="5" fill="#a1a1b5"/>
+
+  <!-- node: test (shell) -->
+  <g filter="url(#shadow)">
+    <rect x="510" y="192" width="138" height="76" rx="8" fill="#26263a" stroke="#475569" stroke-width="2"/>
+    <path d="M510,200 a8,8 0 0 1 8,-8 h122 a8,8 0 0 1 8,8 v16 h-138 z" fill="#475569"/>
+  </g>
+  <text x="520" y="209" font-size="11" fill="#ffffff" font-weight="bold">test</text>
+  <text x="638" y="209" text-anchor="end" font-size="10" fill="#e2e8f0">shell</text>
+  <text x="520" y="236" font-size="11" fill="#d4d4e0" font-family="monospace">pytest -q</text>
+  <circle cx="648" cy="230" r="5" fill="#a1a1b5"/>
+
+  <!-- node: review (agent, with a problem, not connected) -->
+  <g filter="url(#shadow)">
+    <rect x="130" y="392" width="138" height="76" rx="8" fill="#26263a" stroke="#f43f5e" stroke-width="2"/>
+    <path d="M130,400 a8,8 0 0 1 8,-8 h122 a8,8 0 0 1 8,8 v16 h-138 z" fill="#9f1239"/>
+  </g>
+  <text x="140" y="409" font-size="11" fill="#ffffff" font-weight="bold">review</text>
+  <text x="258" y="409" text-anchor="end" font-size="10" fill="#fecdd3">agent</text>
+  <text x="140" y="436" font-size="11" fill="#d4d4e0">agent: (none)</text>
+  <text x="140" y="454" font-size="10" fill="#8f8fa8">Review the change...</text>
+  <circle cx="268" cy="392" r="10" fill="#f43f5e"/>
+  <text x="268" y="396" text-anchor="middle" font-size="12" fill="#ffffff" font-weight="bold">!</text>
+
+  <!-- an edge being drawn with the mouse -->
+  <path d="M268,430 C320,430 330,470 380,470" fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="3 4"/>
+  <path d="M380,470 l0,14 l4,-4 l5,9 l3,-2 l-5,-8 l6,0 z" fill="#ffffff" stroke="#181820" stroke-width="1"/>
+  <text x="398" y="470" font-size="10" fill="#93c5fd">drag to a node to connect</text>
+
+  <!-- zoom control -->
+  <rect x="680" y="482" width="68" height="26" rx="5" fill="#26263a" stroke="#33334a"/>
+  <text x="694" y="499" font-size="13" fill="#d4d4e0">-</text>
+  <text x="714" y="499" text-anchor="middle" font-size="10" fill="#a1a1b5">100%</text>
+  <text x="734" y="499" font-size="13" fill="#d4d4e0">+</text>
+
+  <!-- inspector -->
+  <rect x="760" y="80" width="340" height="440" fill="#22222d"/>
+  <line x1="760" y1="80" x2="760" y2="520" stroke="#33334a"/>
+  <text x="780" y="108" font-size="13" fill="#ffffff" font-weight="bold">Node: code</text>
+  <text x="1080" y="108" text-anchor="end" font-size="11" fill="#c4b5fd">agent</text>
+  <g font-size="11" fill="#a1a1b5">
+    <text x="780" y="140">id</text>
+    <text x="780" y="176">agent</text>
+    <text x="780" y="212">model</text>
+    <text x="780" y="248">permissions</text>
+    <text x="780" y="284">task</text>
+    <text x="780" y="386">verify</text>
+    <text x="780" y="422">timeout</text>
+    <text x="780" y="458">retries</text>
+  </g>
+  <g font-size="11" fill="#e4e4ee">
+    <rect x="870" y="126" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="142">code</text>
+    <rect x="870" y="162" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="178">coder</text><text x="1068" y="178" text-anchor="end" fill="#a1a1b5">v</text>
+    <rect x="870" y="198" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="214" fill="#8f8fa8">(agent's default)</text><text x="1068" y="214" text-anchor="end" fill="#a1a1b5">v</text>
+    <rect x="870" y="234" width="68" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="904" y="250" text-anchor="middle" fill="#8f8fa8">read</text>
+    <rect x="941" y="234" width="68" height="24" rx="4" fill="#1e40af" stroke="#60a5fa"/><text x="975" y="250" text-anchor="middle" fill="#ffffff">edit</text>
+    <rect x="1012" y="234" width="68" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="1046" y="250" text-anchor="middle" fill="#8f8fa8">full</text>
+    <rect x="870" y="270" width="210" height="96" rx="4" fill="#181820" stroke="#60a5fa"/>
+    <text x="880" y="288">Follow the plan in plan.md.</text>
+    <text x="880" y="304">{% if test.stderr %}</text>
+    <text x="880" y="320">The tests failed:</text>
+    <text x="880" y="336">{{ test.stderr }}</text>
+    <text x="880" y="352">{% endif %}</text>
+    <rect x="870" y="372" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="388" fill="#8f8fa8">+ add a check</text>
+    <rect x="870" y="408" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="424">20m</text>
+    <rect x="870" y="444" width="210" height="24" rx="4" fill="#181820" stroke="#3a3a4a"/><text x="880" y="460">1</text>
+  </g>
+
+  <!-- problems -->
+  <rect x="0" y="520" width="1100" height="94" fill="#1b1b24"/>
+  <line x1="0" y1="520" x2="1100" y2="520" stroke="#33334a"/>
+  <text x="16" y="542" font-size="12" fill="#ffffff" font-weight="bold">Problems (2)</text>
+  <g font-size="12">
+    <circle cx="22" cy="562" r="6" fill="#f43f5e"/>
+    <text x="36" y="566" fill="#fda4af">node 'review' cannot be reached from start</text>
+    <circle cx="22" cy="586" r="6" fill="#f43f5e"/>
+    <text x="36" y="590" fill="#fda4af">node 'review' has no agent (set agent, or defaults.agent)</text>
+  </g>
+  <text x="1084" y="566" text-anchor="end" font-size="11" fill="#8f8fa8">click a problem to jump to it</text>
+
+  <!-- status bar -->
+  <rect x="0" y="614" width="1100" height="26" rx="10" fill="#2a2a36"/>
+  <rect x="0" y="614" width="1100" height="10" fill="#2a2a36"/>
+  <text x="16" y="631" font-size="11" fill="#a1a1b5">~/.config/openagent/workflows/my-flow.yaml   |   4 nodes, 5 edges   |   not saved</text>
+</svg>
