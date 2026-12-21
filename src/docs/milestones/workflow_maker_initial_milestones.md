@@ -28,6 +28,8 @@ flowchart LR
 
 ## M1: Workflow model (no Qt)
 
+**Status: done.**
+
 **Problem.** A workflow can only be loaded and checked as a whole file. Nothing can hold a
 half-built workflow, change it step by step and undo it. `openagent validate` gives
 problems as plain text, so nothing can tell which node or edge a problem belongs to.
@@ -37,15 +39,17 @@ undo and redo, turn it into YAML and back, and get problems that name their node
 All of it without Qt, so plain tests check every rule.
 
 **Implementation idea.**
-- `src/engine/spec.py`: `graph_problems` also returns, for each problem, the node id or
-  edge it is about. The text stays exactly the same.
-- `src/gui/document.py`: the workflow being edited.
-  - Changes are small commands (add node, connect, rename, set field, ...) on an undo stack.
-  - Renaming a node also renames it in edges and in `on_max`.
+- `src/engine/spec.py`: every problem also names the nodes or edges it is about
+  (`workflow_problems`). The text stays exactly the same.
+- `src/gui/document.py`: the workflow being edited, held as the plain data YAML gives, so a
+  half-built workflow can be held and saved.
+  - Every change is a method; each one can be undone and redone.
+  - Renaming a node also renames it in edges, in `on_max`, and in references such as
+    `{{ plan.output }}` and `when: test.exit_code == 0`.
   - Deleting a node deletes its edges; an `on_max` that pointed to it becomes `fail`.
-  - An edge into `start` or out of `end` is refused. An edge that closes a cycle becomes
-    a loop edge.
-  - To YAML: keys in schema order, default values left out, long text as `|` blocks.
+  - An edge into `start` or out of `end` is refused. An edge that goes back to an earlier
+    node is refused unless it is a loop with a max.
+  - To YAML: keys in schema order, empty fields left out, long text as `|` blocks.
 - `src/gui/layout.py`: places nodes in columns by their distance from `start`.
 - `src/gui/positions.py`: reads and writes `{node id: [x, y]}` in openagent's data folder.
 
@@ -54,8 +58,8 @@ All of it without Qt, so plain tests check every rule.
 | Kind | Test |
 |---|---|
 | Unit | Add, remove, rename and connect nodes; check the edges afterwards |
-| Unit | Rename updates edges and `on_max`; delete removes edges and resets `on_max` |
-| Unit | An edge into `start` or out of `end` is refused; a cycle becomes a loop edge |
+| Unit | Rename updates edges, `on_max` and references; delete removes edges and resets `on_max` |
+| Unit | An edge into `start` or out of `end` is refused; an edge going back needs a loop max |
 | Unit | Undo and redo bring back the exact workflow, for every kind of change |
 | Unit | Each problem names the right node or edge (unreachable node, missing agent, bad `on_max`, cycle without a loop) |
 | Unit | Layout: every node gets a place, none overlap, `start` is left of `end` |

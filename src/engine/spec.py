@@ -7,18 +7,19 @@ cycle must go through a loop edge, and every loop edge has a ``max``.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import re
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 import yaml
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from src.adapters.base import EFFORT_PATTERN, MODEL_ID_PATTERN, PermissionLevel, ToolName
 from src.adapters.profile import AGENT_ID_PATTERN
-from src.config.settings import Seconds, format_validation_error
+from src.config.settings import Seconds, format_validation_error, validation_issues
 from src.utils.errors import UserError
 
 SPEC_VERSION = 1
@@ -118,6 +119,12 @@ class HumanNode(_Node):
 
 
 Node = Annotated[AgentNode | ShellNode | HumanNode, Field(discriminator="type")]
+
+NODE_MODELS: dict[str, type[AgentNode | ShellNode | HumanNode]] = {
+    get_args(model.model_fields["type"].annotation)[0]: model
+    for model in get_args(get_args(Node)[0])
+}
+"""Each node type (``agent``, ``shell``, ``human``) and its schema."""
 
 
 class LoopSpec(_Strict):
@@ -252,27 +259,72 @@ def list_workflows(user_dir: Path, shipped_dir: Path) -> list[tuple[str, Path]]:
     return sorted(found.items())
 
 
+@dataclass(frozen=True, slots=True)
+class Problem:
+    """One thing wrong with a workflow, and the nodes and edges (by index) it is about."""
+
+    message: str
+    nodes: tuple[str, ...] = ()
+    edges: tuple[int, ...] = ()
+
+
 def graph_problems(workflow: Workflow) -> list[str]:
     """Return every structural problem; an empty list means the graph is valid."""
-    problems: list[str] = []
+    return [problem.message for problem in find_problems(workflow)]
+
+
+def workflow_problems(raw: object) -> list[Problem]:
+    """Every problem in workflow data, as read from YAML: schema first, then the graph.
+
+    A workflow that does not match the schema is not checked as a graph, as in
+    :func:`parse_workflow`.
+    """
+    if not isinstance(raw, dict):
+        return [Problem("a workflow must be a YAML mapping")]
+    try:
+        workflow = Workflow.model_validate(raw)
+    except ValidationError as error:
+        return [_schema_problem(where, line) for where, line in validation_issues(error)]
+    return find_problems(workflow)
+
+
+def _schema_problem(where: tuple[str | int, ...], line: str) -> Problem:
+    if len(where) >= 2 and where[0] == "nodes":
+        return Problem(line, nodes=(str(where[1]),))
+    if len(where) >= 2 and where[0] == "edges" and isinstance(where[1], int):
+        return Problem(line, edges=(where[1],))
+    return Problem(line)
+
+
+def find_problems(workflow: Workflow) -> list[Problem]:
+    """Every structural problem, each with the nodes and edges it is about."""
+    problems: list[Problem] = []
     nodes = set(workflow.nodes)
     for node_id in nodes & RESERVED:
-        problems.append(f'"{node_id}" is a reserved name and cannot be a node')
+        problems.append(
+            Problem(f'"{node_id}" is a reserved name and cannot be a node', nodes=(node_id,))
+        )
     for index, edge in enumerate(workflow.edges):
         where = f"edge {index + 1} ({edge.from_} -> {edge.to})"
+        at = (index,)
         if edge.from_ != START and edge.from_ not in nodes:
-            problems.append(f"{where}: unknown node {edge.from_!r}")
+            problems.append(Problem(f"{where}: unknown node {edge.from_!r}", edges=at))
         if edge.to != END and edge.to not in nodes:
-            problems.append(f"{where}: unknown node {edge.to!r}")
+            problems.append(Problem(f"{where}: unknown node {edge.to!r}", edges=at))
         if edge.from_ == END or edge.to == START:
-            problems.append(f"{where}: nothing leaves end and nothing enters start")
+            problems.append(
+                Problem(f"{where}: nothing leaves end and nothing enters start", edges=at)
+            )
         if (
             edge.loop
             and edge.loop.on_max not in ("fail", "continue")
             and edge.loop.on_max not in nodes | {END}
         ):
             problems.append(
-                f"{where}: on_max must be fail, continue or a node, not {edge.loop.on_max!r}"
+                Problem(
+                    f"{where}: on_max must be fail, continue or a node, not {edge.loop.on_max!r}",
+                    edges=at,
+                )
             )
     if problems:
         return problems
@@ -284,49 +336,92 @@ def graph_problems(workflow: Workflow) -> list[str]:
         if edge.loop is None:
             forward[edge.from_].append(edge.to)
     if not workflow.outgoing(START):
-        problems.append("nothing leaves start")
+        problems.append(Problem("nothing leaves start", nodes=(START,)))
     reachable = _reachable(everything, START)
     for node_id in sorted(nodes - reachable):
-        problems.append(f"node {node_id!r} cannot be reached from start")
+        problems.append(Problem(f"node {node_id!r} cannot be reached from start", nodes=(node_id,)))
     if END not in reachable:
-        problems.append("end cannot be reached from start")
+        problems.append(Problem("end cannot be reached from start", nodes=(END,)))
     cycle = _find_cycle(forward)
     if cycle:
         problems.append(
-            "cycle without a loop edge: "
-            + " -> ".join(cycle)
-            + " (mark the edge going back with loop: {max: N})"
+            Problem(
+                "cycle without a loop edge: "
+                + " -> ".join(cycle)
+                + " (mark the edge going back with loop: {max: N})",
+                nodes=tuple(dict.fromkeys(cycle)),
+                edges=_cycle_edges(workflow, cycle),
+            )
         )
 
-    refs = [workflow.defaults.agent, workflow.defaults.model, workflow.defaults.effort]
-    for node in workflow.nodes.values():
+    refs: list[tuple[str | None, str | None]] = [
+        (None, workflow.defaults.agent),
+        (None, workflow.defaults.model),
+        (None, workflow.defaults.effort),
+    ]
+    for node_id, node in workflow.nodes.items():
         if isinstance(node, AgentNode):
-            refs += [node.agent, node.model, node.effort]
-    for ref in refs:
+            refs += [(node_id, node.agent), (node_id, node.model), (node_id, node.effort)]
+    for owner, ref in refs:
         match = _INPUT_REF.fullmatch(ref or "")
         if match and match.group(1) not in workflow.inputs:
-            problems.append(f"{ref} refers to an input the workflow does not declare")
+            problems.append(
+                Problem(
+                    f"{ref} refers to an input the workflow does not declare",
+                    nodes=(owner,) if owner else (),
+                )
+            )
 
-    session_agents: dict[str, set[str | None]] = {}
+    session_nodes: dict[str, list[str]] = {}
     for node_id, node in workflow.nodes.items():
         if isinstance(node, AgentNode):
             if (node.agent or workflow.defaults.agent) is None:
-                problems.append(f"node {node_id!r} has no agent (set agent, or defaults.agent)")
-            if node.session:
-                session_agents.setdefault(node.session, set()).add(
-                    node.agent or workflow.defaults.agent
+                problems.append(
+                    Problem(
+                        f"node {node_id!r} has no agent (set agent, or defaults.agent)",
+                        nodes=(node_id,),
+                    )
                 )
+            if node.session:
+                session_nodes.setdefault(node.session, []).append(node_id)
             for key, spec in (node.output_schema or {}).items():
-                problems.extend(_schema_problems(node_id, key, spec))
+                problems.extend(
+                    Problem(message, nodes=(node_id,))
+                    for message in _schema_problems(node_id, key, spec)
+                )
         if node.wait == "all" and len(workflow.incoming_forward(node_id)) < 2:
-            problems.append(f"node {node_id!r} waits for all inputs but has fewer than two")
-    for name, agents in sorted(session_agents.items()):
+            problems.append(
+                Problem(
+                    f"node {node_id!r} waits for all inputs but has fewer than two",
+                    nodes=(node_id,),
+                )
+            )
+    for name, members in sorted(session_nodes.items()):
+        agents = {_agent_of(workflow, node_id) for node_id in members}
         if len(agents) > 1:
             problems.append(
-                f"session {name!r} is shared by different agents: "
-                f"{', '.join(sorted(map(str, agents)))}"
+                Problem(
+                    f"session {name!r} is shared by different agents: "
+                    f"{', '.join(sorted(map(str, agents)))}",
+                    nodes=tuple(members),
+                )
             )
     return problems
+
+
+def _agent_of(workflow: Workflow, node_id: str) -> str | None:
+    node = workflow.nodes[node_id]
+    return node.agent if isinstance(node, AgentNode) and node.agent else workflow.defaults.agent
+
+
+def _cycle_edges(workflow: Workflow, cycle: list[str]) -> tuple[int, ...]:
+    found: list[int] = []
+    for source, target in itertools.pairwise(cycle):
+        for index, edge in enumerate(workflow.edges):
+            if edge.from_ == source and edge.to == target and edge.loop is None:
+                found.append(index)
+                break
+    return tuple(found)
 
 
 _SCHEMA_TYPES = frozenset({"string", "number", "integer", "boolean", "array", "object"})

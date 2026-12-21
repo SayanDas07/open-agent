@@ -19,13 +19,13 @@ import json
 import os
 import secrets
 import shutil
-import tempfile
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from src.utils.clock import utc_now
+from src.utils.files import write_atomic
 
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600
@@ -130,15 +130,7 @@ class RunFolder:
         """Write a text artifact for a node and return its path."""
         path = self.artifacts_dir(node_id) / name
         path.parent.mkdir(parents=True, exist_ok=True, mode=_DIR_MODE)
-        fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".artifact-")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        write_atomic(path, content)
         return path
 
 

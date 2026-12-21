@@ -53,6 +53,11 @@ class Paths:
         return self.config_dir / "workflows"
 
     @property
+    def layouts_dir(self) -> Path:
+        """Where the workflow maker keeps each workflow's node positions."""
+        return self.data_dir / "layouts"
+
+    @property
     def database(self) -> Path:
         """The SQLite state database."""
         return self.data_dir / "state.db"

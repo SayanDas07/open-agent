@@ -6,11 +6,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from src.config.paths import SHIPPED_WORKFLOWS_DIR
 from src.engine import outputs
 from src.engine.expressions import ExpressionError, build_names, evaluate, render
-from src.engine.spec import find_workflow, list_workflows, load_workflow, parse_workflow
+from src.engine.spec import (
+    Problem,
+    find_workflow,
+    list_workflows,
+    load_workflow,
+    parse_workflow,
+    workflow_problems,
+)
 from src.utils.errors import UserError
 
 BASE = """
@@ -210,3 +218,71 @@ def test_resolve_rejects_missing_or_bad_values(inputs: dict[str, str], message: 
 
     with pytest.raises(UserError, match=message):
         resolve_workflow(parse_workflow(ROLES, "t.yaml"), inputs)
+
+
+# Problems that name their node or edge (used by the workflow maker)
+
+LOCATED = """
+version: 1
+name: located
+inputs: {who: string}
+defaults: {model: "{{ inputs.nobody }}"}
+nodes:
+  a: {type: agent, task: do a, agent: alpha, session: s, output_schema: {v: {kind: x}}}
+  b: {type: agent, task: do b, agent: beta, session: s}
+  c: {type: agent, task: do c, wait: all}
+  lost: {type: shell, run: "true"}
+edges:
+  - {from: start, to: a}
+  - {from: a, to: b}
+  - {from: b, to: a}
+  - {from: b, to: c}
+"""
+
+
+def _located(text: str) -> dict[str, Problem]:
+    return {p.message: p for p in workflow_problems(yaml.safe_load(text))}
+
+
+def test_each_graph_problem_names_its_nodes_and_edges() -> None:
+    problems = _located(LOCATED)
+    assert problems["node 'lost' cannot be reached from start"].nodes == ("lost",)
+    assert problems["end cannot be reached from start"].nodes == ("end",)
+    cycle = next(p for m, p in problems.items() if m.startswith("cycle"))
+    assert cycle.nodes == ("a", "b")
+    assert cycle.edges == (1, 2)
+    unknown_input = problems["{{ inputs.nobody }} refers to an input the workflow does not declare"]
+    assert unknown_input.nodes == ()
+    assert problems["node 'a' output 'v': unknown keyword 'kind'"].nodes == ("a",)
+    assert problems["node 'c' has no agent (set agent, or defaults.agent)"].nodes == ("c",)
+    assert problems["node 'c' waits for all inputs but has fewer than two"].nodes == ("c",)
+    assert problems["session 's' is shared by different agents: alpha, beta"].nodes == ("a", "b")
+
+
+def test_edge_problems_name_their_edge() -> None:
+    text = BASE.replace("to: b}", "to: ghost}").replace(
+        "- {from: b, to: end}", "- {from: b, to: end, loop: {max: 2, on_max: nowhere}}"
+    )
+    problems = list(_located(text).values())
+    assert [p.edges for p in problems] == [(1,), (2,)]
+    assert all(p.nodes == () for p in problems)
+
+
+def test_schema_problems_name_their_node_or_edge() -> None:
+    text = BASE.replace("task: do a", 'task: ""').replace(
+        "- {from: a, to: b}", "- {from: a, to: b, extra: 1}"
+    )
+    problems = list(_located(text).values())
+    assert [(p.nodes, p.edges) for p in problems] == [(("a",), ()), ((), (1,))]
+    assert problems[0].message == "nodes.a.agent.task: String should have at least 1 character"
+
+
+def test_problems_match_parse_workflow_text() -> None:
+    with pytest.raises(UserError) as caught:
+        parse_workflow(LOCATED, "t.yaml")
+    lines = [line.strip() for line in str(caught.value).splitlines()[1:]]
+    assert lines == [p.message for p in workflow_problems(yaml.safe_load(LOCATED))]
+
+
+def test_not_a_mapping_is_one_problem() -> None:
+    assert [p.message for p in workflow_problems(["a"])] == ["a workflow must be a YAML mapping"]

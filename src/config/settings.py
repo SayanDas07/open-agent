@@ -232,12 +232,20 @@ def read_toml(text: str, source: str) -> dict[str, Any]:
         raise UserError(f"{source}: invalid TOML: {error}") from error
 
 
+def validation_issues(error: ValidationError) -> list[tuple[tuple[str | int, ...], str]]:
+    """Each pydantic problem as its key path and one line naming the exact key."""
+    return [
+        (
+            tuple(issue["loc"]),
+            f"{'.'.join(str(p) for p in issue['loc']) or '(root)'}: {issue['msg']}",
+        )
+        for issue in error.errors()
+    ]
+
+
 def format_validation_error(source: str, what: str, error: ValidationError) -> str:
     """Render a pydantic error as one line per problem, naming the exact key."""
-    problems = "\n".join(
-        f"  {'.'.join(str(p) for p in issue['loc']) or '(root)'}: {issue['msg']}"
-        for issue in error.errors()
-    )
+    problems = "\n".join(f"  {line}" for _, line in validation_issues(error))
     return f"{source}: invalid {what}:\n{problems}"
 
 

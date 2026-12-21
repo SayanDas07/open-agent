@@ -410,8 +410,9 @@ root/
 │   ├── workspace/        guarded git wrapper, worktrees, lanes, merge, discard
 │   ├── store/            SQLite connection, migrations, repositories
 │   ├── tui/              the interactive chat: screen, modes, commands, jobs
+│   ├── gui/              the workflow maker (in progress): workflow document, layout, positions
 │   ├── ui/               tables, live output, watch, terminal questions
-│   ├── utils/            errors, durations, clock
+│   ├── utils/            errors, durations, clock, safe file writes
 │   ├── version.py        the version number; the package and the CLI read it
 │   └── docs/             these documents; left out of the installed package
 ├── tests/                fake adapter, fake ACP server, shared helpers
